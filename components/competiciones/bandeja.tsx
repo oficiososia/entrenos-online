@@ -22,6 +22,7 @@ import { generarAction } from "@/app/(app)/competiciones/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Search } from "lucide-react";
 import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
 import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, porEnviarPorCorreo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { cn } from "@/lib/utils";
@@ -45,10 +46,19 @@ function origen(f: FilaDeLaBandeja): string {
 const urgente = (f: FilaDeLaBandeja) =>
   aplicaLaD7(f.tipo, f.d7_modo, f.entregado_at !== null) && f.dias !== null && f.dias >= 0 && f.dias <= 7 && f.fase !== "entregado" && f.fase !== "salio_sola" && f.fase !== "sin_revisar" && f.fase !== "rechazado";
 
-function varianteDeFase(f: FilaDeLaBandeja["fase"]): "default" | "secondary" | "outline" | "destructive" {
+/**
+ * Un color por estado (pulido 21-dic-2026; antes «D-7 por revisar» y
+ * «Entregado automáticamente · sin revisar» llevaban el mismo verde oscuro):
+ * marca = te toca a ti, aviso = salió sin que lo vieras, éxito = entregado,
+ * meta = programado, rojo = error; el resto, neutro.
+ */
+type VarianteDeFase = "marca" | "aviso" | "exito" | "meta" | "destructive" | "outline";
+export function varianteDeFase(f: FilaDeLaBandeja["fase"]): VarianteDeFase {
   if (f === "error") return "destructive";
-  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador" || f === "sin_revisar" || f === "programada") return "default";
-  if (f === "entregado" || f === "salio_sola") return "secondary";
+  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador") return "marca";
+  if (f === "sin_revisar") return "aviso";
+  if (f === "programada") return "meta";
+  if (f === "entregado" || f === "salio_sola") return "exito";
   return "outline";
 }
 
@@ -86,28 +96,55 @@ function Accion({ f }: { f: FilaDeLaBandeja }) {
 }
 
 /** `filas`: TODAS las de la bandeja; la pestaña las filtra (y el buscador, no). */
-export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo: GrupoDeLaBandeja; hoy: string }) {
+export function Bandeja({
+  filas,
+  grupo,
+  hoy,
+  pestanas = null,
+}: {
+  filas: FilaDeLaBandeja[];
+  grupo: GrupoDeLaBandeja;
+  hoy: string;
+  /** Las pestañas de la bandeja: van en la misma barra que el buscador. */
+  pestanas?: React.ReactNode;
+}) {
   const [busca, setBusca] = React.useState("");
   const vistas = filasDeLaBusqueda(filas, grupo, busca);
   const entregados = grupo === "entregados";
   return (
     <div className="flex flex-col gap-3">
-      <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="h-11 max-w-xs" />
+      {/* Una barra: las pestañas y, al final de la línea, el buscador. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {pestanas}
+        <div className="relative ml-auto w-full sm:w-64">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar atleta o carrera"
+            aria-label="Buscar en la bandeja"
+            className="h-11 pl-8"
+          />
+        </div>
+      </div>
       <div className="overflow-x-auto rounded-xl bg-card shadow-tarjeta">
         <table className="w-full text-sm">
-          <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="border-b border-border text-left text-[13px] text-muted-foreground">
             <tr>
               <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">Destinatario</th>
               <th scope="col" className="px-3 py-2 font-medium">
                 <span className="xl:hidden">Destinatario · </span>Carrera
               </th>
               <th scope="col" className="px-3 py-2 font-medium">Fecha</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">D-</th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                <abbr title="Días que faltan para la carrera" className="no-underline">Faltan</abbr>
+              </th>
               <th scope="col" className="px-3 py-2 font-medium">Fase</th>
               <th scope="col" className="px-3 py-2 font-medium">
-                Ver.<span className="xl:hidden"> · ✎</span>
+                Versión<span className="xl:hidden"> · enmiendas</span>
               </th>
-              <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">✎</th>
+              <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">Enmiendas</th>
               {entregados ? (
                 <>
                   <th scope="col" className="px-3 py-2 font-medium">Entregada</th>
@@ -131,7 +168,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
               </tr>
             ) : (
               vistas.map((f) => (
-                <tr key={f.id} className="border-t border-border/70 align-middle">
+                <tr key={f.id} className="border-t border-border/70 align-middle first:border-t-0">
                   <td className="hidden px-3 py-2 xl:table-cell">{f.destinatario.nombre}</td>
                   <td className="px-3 py-2">
                     <span className="block font-medium xl:hidden">{f.destinatario.nombre}</span>

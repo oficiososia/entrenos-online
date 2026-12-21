@@ -48,7 +48,7 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
         : "todo";
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col px-4 py-6 sm:px-6">
+    <div className="mx-auto flex w-full max-w-7xl flex-col px-4 py-4 sm:px-6">
       <CabeceraDeCompeticiones
         actual="bandeja"
         acciones={
@@ -79,17 +79,24 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
             />
           ) : null}
           <PrevisionesPendientes filas={filas} hoy={hoy} />
-          <ConmutadorDeEnlaces
-            etiqueta="Bandeja"
-            className="max-w-full overflow-x-auto"
-            opciones={GRUPOS.map((g) => ({
-              clave: g,
-              etiqueta: `${GRUPO[g]} ${cuentas[g]}`,
-              href: `/competiciones?vista=${g}`,
-              actual: g === grupo,
-            }))}
+          <Bandeja
+            key={grupo}
+            filas={filas}
+            grupo={grupo}
+            hoy={hoy}
+            pestanas={
+              <ConmutadorDeEnlaces
+                etiqueta="Bandeja"
+                className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                opciones={GRUPOS.map((g) => ({
+                  clave: g,
+                  etiqueta: `${GRUPO[g]} ${cuentas[g]}`,
+                  href: `/competiciones?vista=${g}`,
+                  actual: g === grupo,
+                }))}
+              />
+            }
           />
-          <Bandeja key={grupo} filas={filas} grupo={grupo} hoy={hoy} />
         </div>
       )}
     </div>
