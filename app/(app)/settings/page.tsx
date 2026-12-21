@@ -29,14 +29,16 @@ import { coachApiKey } from "@/lib/intervals/credentials";
 import { leerEstadoDelEncargo } from "@/lib/consentimientos/encargo-queries";
 import { createClient } from "@/lib/supabase/server";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 
 export const metadata = {
   title: "Ajustes",
 };
 
 // Pestañas en línea (subrayado, 44 px de alto): el activo lo dice la raya.
-const TAB_CLASS =
-  "flex-none px-0 text-base group-data-horizontal/tabs:after:bottom-[-1px]";
+// El segmentado de iOS (barrido de estilo, 21-dic-2026): antes eran pestañas
+// subrayadas grises. Cinco no caben a 375 px: el carril se desliza.
+const TAB_CLASS = "flex-none px-3.5 text-[15px]";
 
 const VALID_TABS = ["profile", "preferences", "account", "integraciones", "reserva"];
 
@@ -66,16 +68,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     profile?.voice_provider === "browser" ? "browser" : "server";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6">
-      <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-        Ajustes
-      </h1>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-4 sm:px-6">
+      <CabeceraDeMarca comoH1 compacta titulo="Ajustes" />
 
       <Tabs defaultValue={defaultTab}>
-        <TabsList
-          variant="line"
-          className="w-full justify-start gap-6 overflow-x-auto border-b border-border"
-        >
+        <TabsList className="max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="profile" className={TAB_CLASS}>Perfil</TabsTrigger>
           <TabsTrigger value="preferences" className={TAB_CLASS}>Apariencia</TabsTrigger>
           <TabsTrigger value="integraciones" className={TAB_CLASS}>Integraciones</TabsTrigger>

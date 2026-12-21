@@ -1,14 +1,12 @@
 import * as React from "react"
-import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
 
 import { requireCoachPage } from "@/lib/auth"
-import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/server"
 import { fetchCoachAthletes } from "@/lib/periodization/queries"
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries"
 import { hideTestAthletes } from "@/lib/athletes/test-visibility"
 import { SessionBuilder } from "@/components/sessions/session-builder"
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 
 /**
  * `/sessions/new` — editor de sesión completa con drag&drop.
@@ -52,22 +50,12 @@ export default async function NewSessionPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-6 py-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<Link href="/library" />}
-          className="-ml-2"
-        >
-          <ArrowLeft aria-hidden="true" />
-          Volver a la biblioteca
-        </Button>
-      </div>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-bold tracking-[-0.015em] text-foreground">
-          Nueva sesión
-        </h1>
-      </header>
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        antes={<VolverDeCabecera href="/library">Biblioteca</VolverDeCabecera>}
+        titulo="Nueva sesión"
+      />
 
       <SessionBuilder
         disciplines={allDisciplines}

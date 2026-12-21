@@ -13,6 +13,7 @@ import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { nombreDelDeporte } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 
+import { ChipDelDeporte } from "./chip-del-deporte";
 import { fmtDiaCorto } from "./etiquetas";
 
 export interface FilaDelCatalogo {
@@ -35,15 +36,15 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
   return (
     <div className="flex flex-col gap-3">
       <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="h-11 max-w-xs" />
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl bg-card shadow-tarjeta">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Carrera</th>
               <th scope="col" className="px-3 py-2 font-medium">Edición</th>
               <th scope="col" className="px-3 py-2 font-medium">Fecha</th>
               <th scope="col" className="px-3 py-2 font-medium">Sede</th>
-              <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">Deporte</th>
+              <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Deporte</th>
               <th scope="col" className="px-3 py-2 font-medium">Distancia</th>
             </tr>
           </thead>
@@ -56,7 +57,7 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
               </tr>
             ) : (
               vistas.map((f) => (
-                <tr key={f.id} className="border-t border-border">
+                <tr key={f.id} className="border-t border-border/70">
                   <td className="px-3 py-1">
                     <Link href={`/competiciones/catalogo/${f.id}`} className="inline-flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline foco">
                       {f.nombre}
@@ -68,7 +69,7 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
                     {f.fecha && !f.confirmada ? <span className="text-muted-foreground"> ?</span> : null}
                   </td>
                   <td className="px-3 py-1">{f.ciudad ?? "—"}</td>
-                  <td className="hidden px-3 py-1 text-xs text-muted-foreground lg:table-cell">{nombreDelDeporte(f.deporte)}</td>
+                  <td className="hidden px-3 py-1 md:table-cell"><ChipDelDeporte deporte={f.deporte} /></td>
                   <td className="px-3 py-1 text-xs">{f.distancia ?? "—"}</td>
                 </tr>
               ))

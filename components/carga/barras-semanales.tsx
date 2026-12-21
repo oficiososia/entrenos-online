@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { claseCapsulaSegmentada, claseSegmento } from "@/components/ui/conmutador-de-enlaces";
 import { formatHorasMinutos, formatNumber } from "@/lib/format";
 import { ChartReadout, type LecturaDePunto } from "@/components/ui/chart-readout";
 import { fechaLarga, marcasDelEje } from "@/lib/carga/ejes-de-grafica";
@@ -63,18 +64,14 @@ function Segmentos<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={etiqueta} className="inline-flex overflow-hidden rounded-lg border border-border">
-      {opciones.map((o, i) => (
+    <div role="group" aria-label={etiqueta} className={claseCapsulaSegmentada}>
+      {opciones.map((o) => (
         <button
           key={o}
           type="button"
           aria-pressed={o === valor}
           onClick={() => onChange(o)}
-          className={cn(
-            "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ",
-            i > 0 && "border-l border-border",
-            o === valor ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-          )}
+          className={cn("touch-target whitespace-nowrap", claseSegmento(o === valor))}
         >
           {nombre[o]}
         </button>

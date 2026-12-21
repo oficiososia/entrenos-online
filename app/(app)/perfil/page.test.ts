@@ -98,15 +98,18 @@ beforeEach(() => {
 
 /**
  * Recolecta recursivamente el texto plano de un árbol React-like (objetos con
- * `props.children`). Suficiente para nuestros stubs.
+ * `props.children`). Suficiente para nuestros stubs. También lee las props de
+ * texto de la cabecera de marca y de la lista agrupada (`titulo`, `detalle`,
+ * `etiqueta`, `valor`), que no se pintan como hijos.
  */
+const PROPS_DE_TEXTO = ["titulo", "detalle", "etiqueta", "valor"] as const
 function collectText(node: unknown): string {
   if (node == null || typeof node === "boolean") return ""
   if (typeof node === "string" || typeof node === "number") return String(node)
   if (Array.isArray(node)) return node.map(collectText).join(" ")
   if (typeof node === "object") {
-    const obj = node as { props?: { children?: unknown } }
-    return collectText(obj.props?.children)
+    const props = (node as { props?: Record<string, unknown> }).props ?? {}
+    return [...PROPS_DE_TEXTO.map((k) => collectText(props[k])), collectText(props.children)].join(" ")
   }
   return ""
 }

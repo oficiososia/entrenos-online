@@ -62,7 +62,7 @@ const TANDAS_MAXIMAS = 100;
 type Extremo = "inicio" | "fin";
 
 const kmDe = (m: number) => `${kmSolos(m)} km`;
-const TARJETA = "rounded-md border border-border bg-card";
+const TARJETA = "rounded-xl bg-card shadow-tarjeta";
 
 export function CrearSegmento({ origen, subidaInicial }: { origen: OrigenParaCrear; /** El n.º (desde 1) de la subida con la que se abre marcada. */ subidaInicial?: number }) {
   const router = useRouter();

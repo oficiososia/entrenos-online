@@ -3,6 +3,7 @@ import Form from "next/form";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { claseCapsulaSegmentada, claseSegmento } from "@/components/ui/conmutador-de-enlaces";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TextoDeEnlacePendiente } from "@/components/carga/enlace-pendiente";
@@ -30,7 +31,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 export function SelectorPeriodoCurva({
   base,
@@ -58,9 +59,9 @@ export function SelectorPeriodoCurva({
       <div className="flex flex-wrap items-center gap-2">
         <nav
           aria-label="Periodo"
-          className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border"
+          className={claseCapsulaSegmentada}
         >
-          {opciones.map((o, i) => {
+          {opciones.map((o) => {
             const activo = o.preset === preset;
             const href =
               o.preset === "fechas"
@@ -79,13 +80,7 @@ export function SelectorPeriodoCurva({
                 scroll={false}
                 title={o.larga}
                 aria-current={activo ? "page" : undefined}
-                className={cn(
-                  SEGMENTO,
-                  i > 0 && "border-l border-border",
-                  activo
-                    ? "bg-primary/10 font-semibold text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
+                className={cn(SEGMENTO, claseSegmento(activo))}
               >
                 <TextoDeEnlacePendiente>{o.corta}</TextoDeEnlacePendiente>
               </Link>
@@ -107,8 +102,8 @@ export function SelectorPeriodoCurva({
             aria-checked={comparar}
             className={cn(
               SEGMENTO,
-              "gap-1.5 rounded-lg border border-border",
-              comparar ? "text-foreground" : "text-muted-foreground hover:bg-muted",
+              "inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-sm pointer-coarse:h-11",
+              comparar ? "bg-primary/12 font-semibold text-primary" : "bg-secondary text-foreground hover:bg-secondary/70",
             )}
           >
             <span

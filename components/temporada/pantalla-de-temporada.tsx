@@ -38,6 +38,7 @@ export function PantallaDeTemporada({
   avisos,
   acciones,
   arriba,
+  pestanas,
   mapa,
   semana,
 }: {
@@ -55,6 +56,8 @@ export function PantallaDeTemporada({
   acciones?: React.ReactNode;
   /** Lo que va encima del mapa (avisos del grupo, la carrera A). */
   arriba?: React.ReactNode;
+  /** Bajo la cabecera: las pestañas de la ficha del atleta (con Temporada marcada). */
+  pestanas?: React.ReactNode;
   mapa: { ruta: string; columnas: readonly ColumnaDelMapa[]; abierta: string | null; capas: readonly Capa[] } | null;
   /** El cuerpo de la semana abierta (o el estado vacío). */
   semana: React.ReactNode;
@@ -120,6 +123,8 @@ export function PantallaDeTemporada({
           </>
         }
       />
+
+      {pestanas}
 
       {acciones ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card px-4 py-1 shadow-tarjeta">{acciones}</div>

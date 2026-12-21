@@ -433,7 +433,7 @@ export function BlockObjectiveEditor({
 
   if (mesocycles.length === 0) {
     return (
-      <p className="rounded-md border border-border bg-card px-3 py-4 text-sm text-muted-foreground">
+      <p className="rounded-xl bg-card shadow-tarjeta px-3 py-4 text-sm text-muted-foreground">
         Sin bloques
       </p>
     );
@@ -566,7 +566,7 @@ export function BlockObjectiveEditor({
         );
       })}
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/95 px-4 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card shadow-tarjeta/95 px-4 py-3 backdrop-blur">
         <span className="text-xs text-muted-foreground">
           {dirtyIds.length === 0
             ? "Todo guardado."

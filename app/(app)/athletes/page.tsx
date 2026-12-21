@@ -1,3 +1,4 @@
+import { CabeceraDeMarca, IslaDeAcciones } from "@/components/layout/cabecera-de-marca";
 import * as React from "react";
 import Link from "next/link";
 import { Flag, Upload } from "lucide-react";
@@ -185,16 +186,15 @@ export default async function AthletesPage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      {/* Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">
-            Atletas
-          </h1>
-          <CuentaDeAtletas activos={totalActive} total={totalAll} />
-        </div>
-        {/* Los dos a 44 px: uno al lado del otro no pueden medir distinto. */}
-        <div className="flex flex-wrap items-center gap-2">
+      {/* La cabecera de marca (barrido de estilo, 21-dic-2026): título en
+          Barlow y las cuatro acciones de siempre en su isla blanca. */}
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        titulo="Atletas"
+        detalle={<CuentaDeAtletas activos={totalActive} total={totalAll} />}
+        acciones={
+          <IslaDeAcciones>
           {altas.ok ? (
             <InvitarAtleta
               grupos={gruposDelAlta}
@@ -213,8 +213,9 @@ export default async function AthletesPage({
             Importar de TrainingPeaks
           </Button>
           <NewAthleteDialog triggerClassName={BOTON_DE_CABECERA} />
-        </div>
-      </div>
+          </IslaDeAcciones>
+        }
+      />
 
       {altas.ok ? (
         <AltasPorVerificar altas={altas.altas} grupos={gruposDelAlta} abrir={verificar} />

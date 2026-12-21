@@ -28,7 +28,7 @@ export function Cobertura({ cobertura }: { cobertura: LecturaDeCobertura }) {
           {cobertura.error} Recarga la página para reintentar.
         </Cartel>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border/70">
           <table className="w-full min-w-[40rem] text-sm tabular-nums" data-testid="tabla-de-cobertura">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>

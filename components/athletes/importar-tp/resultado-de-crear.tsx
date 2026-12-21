@@ -92,7 +92,7 @@ export function ResultadoDeCrear({
       aria-labelledby="resultado-titulo"
       data-testid="resultado-de-crear"
       data-ok={resultado.ok}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5"
+      className="flex flex-col gap-3 rounded-xl bg-card p-4 shadow-tarjeta sm:p-5"
     >
       {resultado.ok && trabajando ? (
         <h2 id="resultado-titulo" className="text-lg font-semibold tracking-tight">

@@ -1050,12 +1050,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         </div>
 
         {/* ── CABECERA (a lo ancho) ──────────────────────────────────────── */}
-        <header className="mb-5 flex flex-col gap-2 border-b pb-4">
+        <header className="mb-4 flex flex-col gap-2.5 rounded-2xl bg-card px-5 py-4 shadow-tarjeta">
           <div className="flex flex-wrap items-start justify-between gap-3">
             {/* El número interno NO se enseña. Sigue estando —para soporte— en
                 el `title`, que es donde vive lo que hace falta una vez al año. */}
             <h1
-              className="min-w-0 text-2xl font-bold tracking-[-0.02em] text-foreground"
+              className="min-w-0 font-titulo text-[30px] leading-none font-bold tracking-[-0.3px] text-foreground"
               title={`Bloque #${b.id}`}
             >
               {displayName}
@@ -1248,10 +1248,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               <div className="min-w-0 rounded-[10px] border p-3">{panes[0]!.content}</div>
             ) : (
               <Tabs defaultValue={defaultPane} className="w-full">
-                <TabsList
-                  variant="line"
-                  className="group-data-horizontal/tabs:h-auto w-full flex-wrap justify-start gap-y-1.5 pb-1 [&>button]:h-7 [&>button]:flex-none"
-                >
+                {/* Segmentado de iOS (barrido de estilo, 21-dic-2026), compacto:
+                    cada peldaño cabe en 28 px. */}
+                <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start gap-y-1 [&>button]:h-7 [&>button]:flex-none [&>button]:px-3">
                   {panes.map((p) => (
                     <TabsTrigger key={p.value} value={p.value} className="text-xs">
                       {p.label}

@@ -1,49 +1,35 @@
 import * as React from "react";
 
+import { CabeceraDeMarca, IslaDeAcciones } from "@/components/layout/cabecera-de-marca";
 import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
-  /** Título de la pantalla (h1). 28px / 700, según MASTER.md (Nexo). */
+  /** Título de la pantalla (h1), en Barlow sobre la cabecera de marca. */
   title: string;
-  /** Subtítulo opcional. Acepta nodos (p.ej. contadores en mono). */
+  /** Subtítulo opcional, en blanco sobre el degradado. */
   description?: React.ReactNode;
-  /** Acciones a la derecha (CTA, diálogos…). */
+  /** Acciones a la derecha (CTA, diálogos…), en la isla blanca. */
   actions?: React.ReactNode;
   className?: string;
 }
 
 /**
- * Cabecera de página canónica del sistema de diseño (ver
- * design-system/entrenos-online/MASTER.md §4: titular 28px / 700, -0.025em).
- *
- * Unifica el patrón repetido en todas las secciones (título + subtítulo +
- * acciones) para que Biblioteca, Periodización, Agentes y Conocimiento se vean
- * coherentes. Reemplaza los h1 ad-hoc con `font-extrabold`/márgenes dispares.
+ * Cabecera de página canónica. Desde el barrido de estilo (21-dic-2026) es la
+ * CABECERA DE MARCA compacta (`CabeceraDeMarca`, degradado Profundo → Abismo,
+ * título en Barlow) con las acciones en su isla blanca (`IslaDeAcciones`), así
+ * que todas las pantallas que la usan (Agentes IA, Conocimiento,
+ * Metodologías, «Más» de la temporada, «solo entrenadores») salen con el
+ * mismo color que Biblioteca, Temporada e Inicio sin tocarlas una a una.
  */
-export function PageHeader({
-  title,
-  description,
-  actions,
-  className,
-}: PageHeaderProps) {
+export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
   return (
-    <div
-      className={cn(
-        "mb-6 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[28px] leading-tight font-bold tracking-[-0.025em] text-foreground">
-          {title}
-        </h1>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
-        ) : null}
-      </div>
-      {actions ? (
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
-      ) : null}
-    </div>
+    <CabeceraDeMarca
+      comoH1
+      compacta
+      titulo={title}
+      detalle={description ? <p className="max-w-[75ch] text-pretty">{description}</p> : undefined}
+      acciones={actions ? <IslaDeAcciones>{actions}</IslaDeAcciones> : undefined}
+      className={cn("mb-4", className)}
+    />
   );
 }

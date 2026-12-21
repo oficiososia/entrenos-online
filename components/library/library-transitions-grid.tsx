@@ -39,7 +39,7 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
       id={`transition-${card.session_id}`}
       href={`/library/piezas/${card.session_id}`}
       className={cn(
-        "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
+        "flex h-full flex-col gap-3 rounded-xl bg-card shadow-tarjeta p-4 transition-all scroll-mt-4",
         "border-l-[3px] border-l-violet-500 dark:border-l-violet-400",
         "hover:border-violet-500/70",
         "foco ",

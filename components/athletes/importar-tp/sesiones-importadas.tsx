@@ -119,7 +119,7 @@ export function SesionesImportadas({
       ) : null}
 
       {estado.porAtleta.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border/70">
           <table className="w-full min-w-[40rem] text-sm tabular-nums" data-testid="sesiones-por-atleta">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>

@@ -161,7 +161,7 @@ export default async function ReservaDelPlanPage({
               <ObjetivosDePeriodoActivos periodizationId={plan.id} />
             </>
           ) : null}
-          <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
+          <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-4">
             <h3 className="text-sm font-semibold text-foreground">Patrón semanal</h3>
             <WeeklyPatternGrid periodizationId={plan.id} initialPreferences={preferencias} />
           </div>
@@ -174,7 +174,7 @@ export default async function ReservaDelPlanPage({
             rutaDeLaFoto={rutaDelPlan({ id: plan.id, athleteId: id }, { vista: "foto" })}
           />
           {ultimoBloque ? (
-            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
+            <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-4">
               <h3 className="text-sm font-semibold text-foreground">¿Te falta un bloque?</h3>
               <div>
                 <ComposeMesocycleTrigger

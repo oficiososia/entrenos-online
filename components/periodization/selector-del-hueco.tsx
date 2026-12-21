@@ -326,7 +326,7 @@ export function CeldaDelHuecoVista({
               <button
                 type="button"
                 onClick={() => setIndice(p.variation_index)}
-                className="flex min-h-11 w-full items-center gap-2 rounded-md border border-border bg-card p-2.5 text-left transition-colors hover:bg-muted/50 foco"
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-card shadow-tarjeta p-2.5 text-left transition-colors hover:bg-muted/50 foco"
               >
                 <span className="w-7 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">#{p.variation_index}</span>
                 <span className="line-clamp-2 min-w-0 flex-1 font-mono text-xs leading-tight text-foreground">{p.texto || "—"}</span>

@@ -26,7 +26,7 @@ export function Paso({
     <section
       id={id}
       aria-labelledby={tituloId}
-      className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
+      className="flex flex-col gap-4 rounded-xl bg-card p-4 text-card-foreground shadow-tarjeta sm:p-5"
     >
       <div className="flex flex-col gap-1">
         <h2 id={tituloId} className="text-lg font-semibold tracking-tight">

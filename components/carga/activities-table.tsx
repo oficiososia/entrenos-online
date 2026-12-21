@@ -17,7 +17,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { ActivityLite } from "@/lib/carga/coach-queries";
 import { etiquetaOrigen } from "@/lib/actividades/fusion";
-import { sportLabel } from "@/lib/actividades/discipline";
+import { sportLabel, sportToDiscipline } from "@/lib/actividades/discipline";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { formatNumber } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { VerdictBadge } from "./verdict-badge";
@@ -202,7 +203,18 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center gap-2 text-sm">
-                      <span>{sportLabel(a.sport_type)}</span>
+                      {(() => {
+                        // Chip de disciplina (barrido de estilo, 21-dic-2026):
+                        // el color dice el deporte; la fuerza y lo demás, gris.
+                        const disciplina = sportToDiscipline(a.sport_type);
+                        return disciplina ? (
+                          <DisciplineBadge code={disciplina} size="sm" label={sportLabel(a.sport_type)} />
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+                            {sportLabel(a.sport_type)}
+                          </span>
+                        );
+                      })()}
                       {a.manual_pair && (
                         <Badge variant="secondary" className="text-[10px]">
                           manual

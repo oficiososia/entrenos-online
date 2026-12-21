@@ -20,7 +20,7 @@ export function PerfilDelSegmento({ segmento }: { segmento: Pick<SegmentoConForm
   const trazo = trazoDelPerfil(d, segmento.alturas, [0, total], ANCHO, ALTO);
   if (!trazo) return null;
   return (
-    <div className="rounded-md border border-border bg-card px-3 py-2.5">
+    <div className="rounded-xl bg-card shadow-tarjeta px-3 py-2.5">
       <svg
         viewBox={`0 0 ${ANCHO} ${ALTO}`}
         preserveAspectRatio="none"

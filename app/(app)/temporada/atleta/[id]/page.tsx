@@ -25,6 +25,7 @@ import { leerAnclaDeLaTemporada } from "@/lib/temporada/ancla-queries";
 import { AnclaDeLaTemporada } from "@/components/temporada/ancla-de-la-temporada";
 import { EstadoDelReloj } from "@/components/temporada/estado-del-reloj";
 import { UltimosCambiosDeLaTemporada } from "@/components/temporada/ultimos-cambios";
+import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
 import { origenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
@@ -63,12 +64,16 @@ export default async function TemporadaDelAtletaPropiaPage({
   const ruta = rutaDeTemporada({ tipo: "atleta", id });
   const fichaHref = `/athletes/${id}`;
   const viejaHref = `/athletes/${id}/temporada`;
+  // Esta pantalla vive fuera del layout de la ficha: sin esto, la barra de
+  // pestañas desaparecía al entrar en Temporada (21-dic-2026).
+  const pestanas = <PestanasDeLaFicha athleteId={id} activa="temporada" />;
 
   if (leido.estado === "error") {
     return (
       <PantallaDeTemporada
         titulo="Temporada"
         fichaHref={fichaHref}
+        pestanas={pestanas}
         editarBloquesHref={null}
         periodizationId={null}
         mapa={null}
@@ -84,6 +89,7 @@ export default async function TemporadaDelAtletaPropiaPage({
       <PantallaDeTemporada
         titulo={nombre}
         fichaHref={fichaHref}
+        pestanas={pestanas}
         editarBloquesHref={null}
         periodizationId={null}
         avisos={leido.avisosDeLectura}
@@ -134,6 +140,7 @@ export default async function TemporadaDelAtletaPropiaPage({
     <PantallaDeTemporada
       titulo={`${nombre} · Temporada ${anoDeLaTemporada(plan.fin)}`}
       fichaHref={fichaHref}
+      pestanas={pestanas}
       editarBloquesHref={`${viejaHref}?plan=${plan.id}`}
       periodizationId={plan.id}
       avisos={leido.avisosDeLectura}

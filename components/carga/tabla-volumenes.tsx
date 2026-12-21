@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { claseCapsulaSegmentada, claseSegmento } from "@/components/ui/conmutador-de-enlaces";
 import { TextoDeEnlacePendiente } from "@/components/carga/enlace-pendiente";
 import {
   BLOCK_START_CLS,
@@ -53,7 +54,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 /** El conmutador Semanas | Meses: dos enlaces al mismo periodo. */
 export function ConmutadorDeAgrupacion({
@@ -70,8 +71,8 @@ export function ConmutadorDeAgrupacion({
     { valor: "meses", texto: "Meses" },
   ];
   return (
-    <nav aria-label="Agrupación" className="inline-flex overflow-hidden rounded-lg border border-border">
-      {opciones.map((o, i) => {
+    <nav aria-label="Agrupación" className={claseCapsulaSegmentada}>
+      {opciones.map((o) => {
         const activo = o.valor === agrupacion;
         return (
           <Link
@@ -79,11 +80,7 @@ export function ConmutadorDeAgrupacion({
             href={hrefDeAgrupacion(base, periodo, o.valor)}
             scroll={false}
             aria-current={activo ? "page" : undefined}
-            className={cn(
-              SEGMENTO,
-              i > 0 && "border-l border-border",
-              activo ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
+            className={cn(SEGMENTO, claseSegmento(activo))}
           >
             <TextoDeEnlacePendiente>{o.texto}</TextoDeEnlacePendiente>
           </Link>

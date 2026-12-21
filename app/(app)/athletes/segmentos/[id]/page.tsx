@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { leerSegmentoConSusAtletas } from "@/lib/segmentos/del-entrenador-queries";
@@ -10,8 +8,7 @@ import { AccionesDelSegmento } from "@/components/segmentos/acciones-del-segment
 import { MapaDelSegmento } from "@/components/segmentos/mapa-del-segmento";
 import { PerfilDelSegmento } from "@/components/segmentos/perfil-del-segmento";
 import { TablaPorAtleta } from "@/components/segmentos/tabla-por-atleta";
-import { Button } from "@/components/ui/button";
-import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
+import { CabeceraDeMarca, IslaDeAcciones, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 
 export const metadata = { title: "Segmento" };
 
@@ -48,34 +45,31 @@ export default async function SegmentoPage({ params, searchParams }: { params: P
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            render={<Link href={volver.href} />}
-            aria-label={`Volver a ${volver.texto}`}
-            title={`Volver a ${volver.texto}`}
-            className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
-          >
-            <ArrowLeft aria-hidden="true" />
-            <TouchLabel>{volver.texto}</TouchLabel>
-          </Button>
-          {datos && (
-            <div className="flex min-w-0 flex-col">
-              <h1 className="truncate text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground">{datos.segmento.nombre}</h1>
-              <p className="truncate text-sm text-muted-foreground">
-                <span className="font-mono tabular-nums">{medidasDelSegmento(datos.segmento)}</span> · {DEPORTE[datos.segmento.deporte]}
-                {!datos.esMio && ` · De ${datos.deAtleta ?? "un atleta"}`}
-                {datos.segmento.archivadoAt && " · Archivado"}
-              </p>
-            </div>
-          )}
-        </div>
-        {datos?.esMio && (
-          <AccionesDelSegmento id={datos.segmento.id} nombre={datos.segmento.nombre} buscado={datos.segmento.buscadoAt != null} archivado={datos.segmento.archivadoAt != null} />
-        )}
-      </div>
+      <CabeceraDeMarca
+        comoH1={datos != null}
+        compacta
+        antes={<VolverDeCabecera href={volver.href}>{volver.texto}</VolverDeCabecera>}
+        titulo={<span className="block truncate">{datos ? datos.segmento.nombre : "Segmento"}</span>}
+        detalle={
+          datos ? (
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <span className="font-titulo text-[15px] font-semibold tabular-nums">{medidasDelSegmento(datos.segmento)}</span>
+              <span>· {DEPORTE[datos.segmento.deporte]}</span>
+              {!datos.esMio && <span>· De {datos.deAtleta ?? "un atleta"}</span>}
+              {datos.segmento.archivadoAt && (
+                <span className="inline-flex h-5 items-center rounded-full bg-[var(--cabecera-boton)] px-2 text-xs font-semibold">Archivado</span>
+              )}
+            </span>
+          ) : undefined
+        }
+        acciones={
+          datos?.esMio ? (
+            <IslaDeAcciones>
+              <AccionesDelSegmento id={datos.segmento.id} nombre={datos.segmento.nombre} buscado={datos.segmento.buscadoAt != null} archivado={datos.segmento.archivadoAt != null} />
+            </IslaDeAcciones>
+          ) : undefined
+        }
+      />
 
       {!datos ? (
         <p role="alert" className="rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">

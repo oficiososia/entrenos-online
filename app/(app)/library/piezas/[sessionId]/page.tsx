@@ -289,13 +289,13 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
         </div>
 
         {/* ── Cabecera ────────────────────────────────────────────────────── */}
-        <header className="mb-5 flex flex-col gap-2 border-b pb-4">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">
+        <header className="mb-4 flex flex-col gap-2.5 rounded-2xl bg-card px-5 py-4 shadow-tarjeta">
+          <h1 className="font-titulo text-[30px] leading-none font-bold tracking-[-0.3px] text-foreground">
             {piece.name}
           </h1>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-semibold text-primary">
               <KindIcon aria-hidden="true" className="size-3" />
               {kindLabel}
             </span>
@@ -311,19 +311,19 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
               </span>
             )}
 
-            <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+            <span className="inline-flex items-center gap-1 font-titulo text-[15px] font-semibold tabular-nums text-foreground">
               <Layers className="size-3" aria-hidden="true" />
               {piece.series.length}{" "}
               {piece.series.length === 1 ? "serie" : "series"}
             </span>
             {volume !== "—" ? (
-              <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-titulo text-[15px] font-semibold tabular-nums text-foreground">
                 <Ruler className="size-3" aria-hidden="true" />
                 {volume}
               </span>
             ) : null}
             {duration !== "—" ? (
-              <span className="inline-flex items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-titulo text-[15px] font-semibold tabular-nums text-foreground">
                 <Clock className="size-3" aria-hidden="true" />
                 {duration}
               </span>

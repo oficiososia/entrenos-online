@@ -55,7 +55,7 @@ export function PeriodizationComparePicker({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
+    <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta p-4">
       <div className="flex flex-wrap gap-2">
         {periodizations.map((p) => {
           const isChecked = checked.has(p.id);

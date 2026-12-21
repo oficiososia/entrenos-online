@@ -501,7 +501,7 @@ export function PeriodizationProposalsPanel({
       // cabecera sticky de la página no se lo coma al saltar aquí.
       id="propuestas-ia"
       aria-labelledby="ai-proposals-heading"
-      className="scroll-mt-24 rounded-md border border-border bg-card p-3"
+      className="scroll-mt-24 rounded-xl bg-card shadow-tarjeta p-3"
     >
       {/* Header */}
       <div className="mb-3 flex flex-wrap items-center gap-2">

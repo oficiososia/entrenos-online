@@ -19,6 +19,12 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // Chips de ESTADO con color (barrido de estilo, 21-dic-2026): tinte
+        // de fondo con su tinta, que da AA (≥ 4,5:1) en claro y en oscuro.
+        marca: "bg-primary/12 text-primary dark:bg-primary/20 [a]:hover:bg-primary/20",
+        exito: "bg-discipline-carrera/12 text-discipline-carrera-ink dark:bg-discipline-carrera/20",
+        aviso: "bg-aviso-tinte text-aviso",
+        meta: "bg-meta-tinte text-meta-ink",
       },
     },
     defaultVariants: {

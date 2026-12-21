@@ -249,7 +249,7 @@ export function MethodologyCompliancePanel({
   const OverallIcon = overall.icon;
 
   return (
-    <div className="rounded-md border border-border bg-card p-3">
+    <div className="rounded-xl bg-card shadow-tarjeta p-3">
       {/* Header */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-muted-foreground">

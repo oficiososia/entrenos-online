@@ -124,7 +124,7 @@ export function PasoPasada(p: PasoPasadaProps) {
       titulo="Pasada en seco"
       ayuda="Nada se escribe hasta que pulses el botón de importar."
     >
-      <div className="flex flex-col gap-3 rounded-lg border border-border p-3" data-testid="panel-de-crear">
+      <div className="flex flex-col gap-3 rounded-lg border border-border/70 p-3" data-testid="panel-de-crear">
         <p className="text-sm" data-testid="resumen-de-crear">
           {p.nuevas > 0 ? (
             <>
@@ -314,7 +314,7 @@ function Tarjeta({
     <article
       aria-label={quien?.nombre ?? t.atletaRef}
       data-testid="tarjeta-de-atleta"
-      className="flex flex-col gap-3 rounded-lg border border-border p-3"
+      className="flex flex-col gap-3 rounded-lg border border-border/70 p-3"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-base font-medium">{quien?.nombre ?? "Atleta sin nombre"}</h3>
@@ -495,7 +495,7 @@ function TarjetaDeEntrenos({ quien, e, recorridos }: { quien: NombreDeAtleta | u
     <article
       aria-label={quien?.nombre ?? "Atleta sin nombre"}
       data-testid="tarjeta-de-atleta"
-      className="flex flex-col gap-3 rounded-lg border border-border p-3"
+      className="flex flex-col gap-3 rounded-lg border border-border/70 p-3"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-base font-medium">{quien?.nombre ?? "Atleta sin nombre"}</h3>
