@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { FilaDeLista, ListaAgrupada } from "@/components/ui/lista-agrupada"
 
 import { getCurrentProfile } from "@/lib/auth"
 import { fetchCurrentAthlete } from "@/lib/athletes/current-athlete"
@@ -39,37 +39,25 @@ export default async function PerfilPage() {
       profile?.role === "coach" || profile?.role === "admin" || profile?.role === "prueba"
 
     return (
-      <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-[28px] font-bold tracking-[-0.025em]">
-            {esCoach ? "Esta pantalla es la del atleta" : "Tu perfil"}
-          </h1>
-          {esCoach ? (
-            <p className="text-sm text-muted-foreground">
-              Aquí cada atleta mantiene sus datos. Tu nombre y tus preferencias
-              de entrenador se editan en{" "}
-              <Link
-                href="/settings"
-                className="touch-target font-medium text-foreground underline underline-offset-2"
-              >
-                Ajustes
-              </Link>
-              , y los datos de un atleta desde{" "}
-              <Link
-                href="/athletes"
-                className="touch-target font-medium text-foreground underline underline-offset-2"
-              >
-                su ficha
-              </Link>
-              .
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No tienes perfil de atleta asociado a tu cuenta. Contacta con tu
-              entrenador para que te vincule.
-            </p>
-          )}
-        </header>
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-4 sm:px-6">
+        <CabeceraDeMarca
+          comoH1
+          compacta
+          titulo={esCoach ? "Esta pantalla es la del atleta" : "Tu perfil"}
+          detalle={
+            esCoach
+              ? "Aquí cada atleta mantiene sus datos."
+              : "No tienes perfil de atleta asociado a tu cuenta. Contacta con tu entrenador para que te vincule."
+          }
+        />
+        {/* Los dos sitios donde sí se edita, como lista agrupada de iOS
+            (barrido de estilo, 21-dic-2026): antes eran enlaces en una frase. */}
+        {esCoach ? (
+          <ListaAgrupada titulo="Dónde se edita">
+            <FilaDeLista etiqueta="Tu nombre y tus preferencias" detalle="De entrenador" href="/settings" valor="Ajustes" />
+            <FilaDeLista etiqueta="Los datos de un atleta" detalle="Desde su ficha" href="/athletes" valor="Atletas" />
+          </ListaAgrupada>
+        ) : null}
       </div>
     )
   }
