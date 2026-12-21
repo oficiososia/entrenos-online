@@ -271,6 +271,7 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
 
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           <GruposDeLaBandeja grupos={grupos} seleccionado={grupoId} onSelect={setGrupoId} />
+          {grupos.length > 0 ? <h2 className="mx-4 mb-1.5 text-[13px] text-muted-foreground">Atletas</h2> : null}
           <InboxList
             entries={entries}
             selectedAthleteId={selectedId}
@@ -282,7 +283,7 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
         {/* Conversación */}
         <section
           className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border",
+            "min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-tarjeta",
             selectedId || grupoId ? "flex" : "hidden sm:flex",
           )}
         >

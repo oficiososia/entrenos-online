@@ -58,7 +58,9 @@ export function InboxList({
   }
 
   return (
-    <ul className={cn("flex flex-col", className)}>
+    // Lista agrupada de iOS (barrido de estilo, 21-dic-2026): tarjeta blanca,
+    // filas de 50 px con filete y la abierta en el tinte de la marca.
+    <ul className={cn("flex flex-col overflow-hidden rounded-xl bg-card shadow-tarjeta [&>li+li]:border-t [&>li+li]:border-border/70", className)}>
       {entries.map((entry) => {
         const selected = entry.athleteId === selectedAthleteId;
         const hasUnread = entry.unreadCount > 0;
@@ -70,9 +72,9 @@ export function InboxList({
               onClick={() => onSelect(entry.athleteId)}
               aria-current={selected ? "true" : undefined}
               className={cn(
-                "flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
+                "flex min-h-[50px] w-full items-start gap-2 px-4 py-2.5 text-left transition-colors hover:bg-muted/60",
                 "foco ",
-                selected && "bg-muted",
+                selected && "bg-primary/10 hover:bg-primary/10",
               )}
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">

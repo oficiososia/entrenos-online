@@ -32,9 +32,9 @@ export function GruposDeLaBandeja({
 }) {
   if (grupos.length === 0) return null;
   return (
-    <section aria-label="Grupos" className="flex flex-col">
-      <h2 className="px-2.5 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Grupos</h2>
-      <ul className="flex flex-col">
+    <section aria-label="Grupos" className="mb-4 flex flex-col gap-1.5">
+      <h2 className="mx-4 text-[13px] text-muted-foreground">Grupos</h2>
+      <ul className="flex flex-col overflow-hidden rounded-xl bg-card shadow-tarjeta [&>li+li]:border-t [&>li+li]:border-border/70">
         {grupos.map((g) => {
           const activo = g.groupId === seleccionado;
           return (
@@ -43,7 +43,7 @@ export function GruposDeLaBandeja({
                 type="button"
                 onClick={() => onSelect(g.groupId)}
                 aria-current={activo ? "true" : undefined}
-                className={cn("foco flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-muted/60", activo && "bg-muted")}
+                className={cn("foco flex min-h-[50px] w-full items-start gap-2 px-4 py-2.5 text-left transition-colors hover:bg-muted/60", activo && "bg-primary/10 hover:bg-primary/10")}
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-primary text-primary-foreground" aria-hidden="true">
                   <Users className="size-4" />
