@@ -22,7 +22,7 @@
 import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
-import type { IcuEvent } from "@/lib/publish/icu-payload";
+import { sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
 import { borrarEventoDeIcu, leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
 import { asignacionesEnIcu, sobrantesEnIcu } from "@/lib/publish/sobrantes-en-icu";
 import { eventosDeLaSemana, LesionesIlegibles, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
@@ -199,10 +199,12 @@ export async function publishWeekToIntervalsIcu(
   if (result.ok) {
     const quitadas = await quitarLosQueSobran(prep, events.map((e) => e.external_id), Object.keys(fallidas));
     const sobran = quitadas > 0 ? ` ${quitadas === 1 ? "1 quitada" : `${quitadas} quitadas`}: ya no están en el plan.` : "";
+    // Sesiones, no eventos: un brick viaja como un evento por deporte.
+    const nPublicadas = sesionesDeLosEventos(events.map((e) => e.external_id));
     const publicadas =
-      result.published === 1
+      nPublicadas === 1
         ? "1 sesión publicada en intervals.icu."
-        : `${result.published} sesiones publicadas en intervals.icu.`;
+        : `${nPublicadas} sesiones publicadas en intervals.icu.`;
     // Lo que su API devuelve es lo que quedó allí; sin respuesta legible, lo
     // enviado cuenta como publicado (su API respondió 2xx).
     const estados = result.eventos ? estadosDeLaSemana(events, result.eventos) : new Map(events.map((e) => [e.external_id, { estado: "publicada" } as EstadoEnIcu]));
@@ -210,7 +212,7 @@ export async function publishWeekToIntervalsIcu(
     // planificados, esto se queda en un calendario que quizá no mira nadie.
     return {
       ok: true,
-      published: result.published,
+      published: nPublicadas,
       message: `${publicadas}${sobran}${noSeMandan}${prep.aviso}`,
       sesiones: porAsignacion(estados, fallidas),
     };

@@ -291,6 +291,18 @@ export function asignacionDeExternalId(externalId: string | null | undefined): {
 }
 
 /**
+ * Cuántas SESIONES son estos eventos: los tramos de un brick (`eo-<id>-tN`)
+ * cuentan una vez, por su asignación. Un `external_id` que no es nuestro
+ * cuenta por sí mismo. Es lo que se le dice al entrenador («N sesiones
+ * publicadas»): él planificó sesiones, no tramos.
+ */
+export function sesionesDeLosEventos(externalIds: Iterable<string>): number {
+  const vistas = new Set<string>();
+  for (const ext of externalIds) vistas.add(asignacionDeExternalId(ext)?.assignmentId ?? ext);
+  return vistas.size;
+}
+
+/**
  * Segundos del entreno unificado, SOLO si se pueden saber sin inventarse nada.
  *
  * Devuelve `null` en cuanto un paso no tiene duración —una serie por distancia

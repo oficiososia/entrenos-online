@@ -33,7 +33,7 @@ import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential } from "@/lib/intervals/credentials";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
-import { asignacionDeExternalId, type IcuEvent } from "@/lib/publish/icu-payload";
+import { asignacionDeExternalId, sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
 import { estadosDeLaSemana } from "@/lib/publish/estado-en-icu";
 import { eventosDeLaSemana } from "@/lib/publish/eventos-de-la-semana";
 import { refrescarPlataformas } from "@/lib/intervals/refrescar-plataformas";
@@ -131,7 +131,8 @@ export async function mandarAMiReloj(
 
   const estados = estadosDeLaSemana(eventos, leidos.eventos);
   const aMandar = eventos.filter((e) => estados.get(e.external_id)?.estado !== "publicada");
-  const yaEstaban = eventos.length - aMandar.length;
+  // Sesiones, no eventos: los tramos de un brick cuentan una vez.
+  const yaEstaban = sesionesDeLosEventos(eventos.map((e) => e.external_id)) - sesionesDeLosEventos(aMandar.map((e) => e.external_id));
 
   if (aMandar.length === 0) {
     return { resultado: "ya-estaba", yaEstaban, ...(fallidas ? { fallidas } : {}), ...(await relojTrasMandar()) };
@@ -140,11 +141,11 @@ export async function mandarAMiReloj(
   const r = await publicar({ athleteId: enlace.icuAthleteId, events: aMandar, credential });
   if (!r.ok) {
     console.error("[mandar-a-mi-reloj] publicando", r.reason, r.status ?? "");
-    return { ...resultadoDeFalloIcu(r, source), fallidas: fallidas + aMandar.length };
+    return { ...resultadoDeFalloIcu(r, source), fallidas: fallidas + sesionesDeLosEventos(aMandar.map((e) => e.external_id)) };
   }
   return {
     resultado: "enviado",
-    enviadas: aMandar.length,
+    enviadas: sesionesDeLosEventos(aMandar.map((e) => e.external_id)),
     ...(yaEstaban ? { yaEstaban } : {}),
     ...(fallidas ? { fallidas } : {}),
     ...(await relojTrasMandar()),
