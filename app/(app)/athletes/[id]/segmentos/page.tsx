@@ -1,16 +1,16 @@
 import Link from "next/link";
-import { Bike, Footprints } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { leerSegmentosDelAtleta } from "@/lib/segmentos/del-entrenador-queries";
 import { diaEnMadrid, entero, fechaDeTabla, kmSolos, marcaDelPaso, masQueElMejor, pendienteSola, reloj, type PasoBreve } from "@/lib/segmentos/resumen";
+import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 const TH = "px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap";
-const TD = "px-2.5 py-1.5 font-mono text-[13px] tabular-nums whitespace-nowrap";
+const TD = "px-2.5 py-1.5 font-titulo text-[15px] font-semibold tabular-nums whitespace-nowrap";
 const R = "text-right";
-const ICONO = { bici: Bike, carrera: Footprints } as const;
+const DISCIPLINA = { bici: "ciclismo", carrera: "carrera" } as const;
 const DEPORTE = { bici: "Bici", carrera: "Carrera" } as const;
 
 function Tiempo({ paso }: { paso: PasoBreve | null }) {
@@ -62,10 +62,10 @@ export default async function SegmentosDelAtletaPage({ params }: { params: Promi
         ) : segmentos.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">Aún no ha pasado por ningún segmento.</p>
         ) : (
-          <div className="overflow-x-auto rounded-md border border-border">
+          <div className="overflow-x-auto rounded-lg border border-border/70">
             <table className="w-full border-collapse" aria-label="Segmentos de este atleta">
               <thead>
-                <tr className="border-b border-border">
+                <tr className="border-b border-border bg-secondary/60">
                   <th scope="col" className={cn(TH, "text-left")}>Segmento</th>
                   <th scope="col" className={cn(TH, "text-left")}>De</th>
                   <th scope="col" className={cn(TH, "text-left")}>Deporte</th>
@@ -81,7 +81,6 @@ export default async function SegmentosDelAtletaPage({ params }: { params: Promi
               </thead>
               <tbody>
                 {segmentos.map((s) => {
-                  const Icono = ICONO[s.deporte];
                   const { mejor, ultimo, deltaS, veces } = s.resumen;
                   const esElMejor = !!mejor && !!ultimo && mejor.inicioAt === ultimo.inicioAt && mejor.actividadId === ultimo.actividadId;
                   return (
@@ -93,17 +92,14 @@ export default async function SegmentosDelAtletaPage({ params }: { params: Promi
                         </Link>
                       </td>
                       <td className="px-2.5 py-1.5 text-xs whitespace-nowrap text-muted-foreground">{s.delEntrenador ? "Tuyo" : "Suyo"}</td>
-                      <td className="px-2.5 py-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Icono className="size-3.5" aria-hidden />
-                          {DEPORTE[s.deporte]}
-                        </span>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap">
+                        <DisciplineBadge code={DISCIPLINA[s.deporte]} size="sm" label={DEPORTE[s.deporte]} />
                       </td>
                       <td className={cn(TD, R)}>{kmSolos(s.largoM)}</td>
                       <td className={cn(TD, R)}>{pendienteSola(s.pendientePct)}</td>
                       <td className={cn(TD, R)}>{s.subidaM > 0 ? entero(s.subidaM) : "—"}</td>
                       <td className={cn(TD, R)}>{veces}</td>
-                      <td className={cn(TD, R, "font-semibold")}>
+                      <td className={cn(TD, R, "font-bold")}>
                         <Tiempo paso={mejor} />
                       </td>
                       <td className={cn(TD, R)}>
