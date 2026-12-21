@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * La migración 20261223120000_umbral_fijado_el.sql y su reversión, ejecutadas
+ * La migración 20261223130000_umbral_fijado_el.sql y su reversión, ejecutadas
  * DE VERDAD sobre un Postgres en memoria (PGlite) con lo mínimo que tocan
  * (`athletes`, `athlete_thresholds` y la lectura del atleta como en
  * producción) y el `auth.uid()` de Supabase.
@@ -22,7 +22,7 @@ import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd
 vi.setConfig(TIEMPOS_PGLITE);
 
 const leer = (f: string) => readFileSync(path.resolve(__dirname, `../../supabase/migrations/${f}`), "utf8");
-const MIGRACION = leer("20261223120000_umbral_fijado_el.sql");
+const MIGRACION = leer("20261223130000_umbral_fijado_el.sql");
 const REVERTIR = leer("REVERTIR_NO_APLICADA_umbral_fijado_el.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
@@ -82,7 +82,7 @@ async function fecharA(db: PGlite, atleta: string, disciplina: number, cuando: s
   await db.exec(`alter table public.athlete_thresholds enable trigger athlete_thresholds_umbral_fijado_at;`);
 }
 
-describe("20261223120000_umbral_fijado_el.sql", () => {
+describe("20261223130000_umbral_fijado_el.sql", () => {
   it("las filas de antes se quedan sin fecha (no se inventa)", async () => {
     const db = await pgliteCon([ESQUEMA, MIGRACION]);
     expect(await fecha(db, ANA, 3)).toBeNull();
