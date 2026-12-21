@@ -1,12 +1,12 @@
-import { CabeceraDeMarca, IslaDeAcciones } from "@/components/layout/cabecera-de-marca";
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
+import { AccionesDeAtletas } from "@/components/athletes/acciones-de-atletas";
 import * as React from "react";
 import Link from "next/link";
-import { ChevronRight, Flag, Upload } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import { leerBandeja } from "@/lib/altas/bandeja-queries";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { AltasPorVerificar } from "@/components/athletes/altas/altas-por-verificar";
-import { InvitarAtleta } from "@/components/athletes/altas/invitar-atleta";
 import { requireCoachPage } from "@/lib/auth";
 import {
   computeAgeYears,
@@ -21,9 +21,7 @@ import { TemporadaDelEquipo } from "@/components/temporada/temporada-del-equipo"
 import { filasDeLaTemporadaDelEquipo, ventanaDelAno } from "@/lib/temporada/equipo";
 import { leerTemporadasDeLosGrupos } from "@/lib/temporada/equipo-queries";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
-import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { CuentaDeAtletas } from "@/components/athletes/cuenta-de-atletas";
-import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import { gruposSoloDePrueba } from "@/lib/athletes/test-visibility";
@@ -39,7 +37,6 @@ import { GruposSeccion, type EstadoSeccionGrupos } from "@/components/grupos/gru
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
 /** Los botones de la cabecera de /athletes: los dos de 44 px. */
-const BOTON_DE_CABECERA = "min-h-11 px-3 text-sm";
 
 interface AthletesPageProps {
   searchParams: Promise<RawSearchParams>;
@@ -206,33 +203,26 @@ export default async function AthletesPage({
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
       {/* La cabecera de marca (barrido de estilo, 21-dic-2026): título en
-          Barlow y las cuatro acciones de siempre en su isla blanca. */}
+          Barlow y las cuatro acciones de siempre en su isla blanca; en el
+          móvil, «Nuevo atleta» y un «…» con el resto (AccionesDeAtletas). */}
       <CabeceraDeMarca
         comoH1
         compacta
         titulo="Atletas"
         detalle={<CuentaDeAtletas activos={totalActive} total={totalAll} />}
         acciones={
-          <IslaDeAcciones>
-          {altas.ok ? (
-            <InvitarAtleta
-              grupos={gruposDelAlta}
-              atletas={(roster.data ?? []).map((a) => ({ id: a.id, nombre: `${a.first_name} ${a.last_name}` }))}
-              invitaciones={altas.invitaciones}
-              baseDelEnlace={`${athleteAppUrl()}/alta/`}
-              triggerClassName={BOTON_DE_CABECERA}
-            />
-          ) : null}
-          <Button variant="outline" render={<Link href="/athletes/segmentos" />} className={BOTON_DE_CABECERA}>
-            <Flag aria-hidden="true" />
-            Segmentos
-          </Button>
-          <Button variant="outline" render={<Link href="/athletes/importar" />} className={BOTON_DE_CABECERA}>
-            <Upload aria-hidden="true" />
-            Importar de TrainingPeaks
-          </Button>
-          <NewAthleteDialog triggerClassName={BOTON_DE_CABECERA} />
-          </IslaDeAcciones>
+          <AccionesDeAtletas
+            invitar={
+              altas.ok
+                ? {
+                    grupos: gruposDelAlta,
+                    atletas: (roster.data ?? []).map((a) => ({ id: a.id, nombre: `${a.first_name} ${a.last_name}` })),
+                    invitaciones: altas.invitaciones,
+                    baseDelEnlace: `${athleteAppUrl()}/alta/`,
+                  }
+                : null
+            }
+          />
         }
       />
 

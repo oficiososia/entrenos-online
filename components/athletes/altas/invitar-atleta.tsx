@@ -99,12 +99,17 @@ export function InvitarAtleta({
   invitaciones,
   baseDelEnlace,
   triggerClassName,
+  abierto,
+  onAbiertoChange,
 }: {
   grupos: Opcion[];
   atletas: Opcion[];
   invitaciones: InvitacionDeLaBandeja[];
   baseDelEnlace: string;
   triggerClassName?: string;
+  /** Abierto desde fuera (el menú «…» de Atletas en el móvil); sin esto, se abre con su botón. */
+  abierto?: boolean;
+  onAbiertoChange?: (abierto: boolean) => void;
 }) {
   const router = useRouter();
   const [tipo, setTipo] = React.useState<TipoDeInvitacion>("individual");
@@ -175,7 +180,13 @@ export function InvitarAtleta({
         : (i.para ?? i.codigo);
 
   return (
-    <Dialog onOpenChange={(o) => (o ? null : setEnlace(null))}>
+    <Dialog
+      {...(abierto !== undefined ? { open: abierto } : {})}
+      onOpenChange={(o) => {
+        if (!o) setEnlace(null);
+        onAbiertoChange?.(o);
+      }}
+    >
       <DialogTrigger
         render={
           <Button variant="outline" className={triggerClassName} data-ayuda="atletas-invitar">

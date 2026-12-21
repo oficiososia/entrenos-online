@@ -92,22 +92,27 @@ export function AthletesFilters({
         />
       </div>
 
-      <div className="flex items-center gap-2">
-        <Switch
-          id="athletes-only-active"
-          checked={initialOnlyActive}
-          onCheckedChange={handleToggleActive}
-        />
-        <Label htmlFor="athletes-only-active" className="cursor-pointer pointer-coarse:py-3.5">
-          Solo activos
-        </Label>
-      </div>
+      {/* Los dos interruptores en UNA línea (pulido 3, 21-dic-2026): en el
+          móvil iban en dos filas de 44 px con mucho aire entre ellas. */}
+      <div className="flex flex-wrap items-center gap-x-4">
+        <div className="flex items-center gap-2">
+          <Switch
+            id="athletes-only-active"
+            checked={initialOnlyActive}
+            onCheckedChange={handleToggleActive}
+          />
+          <Label htmlFor="athletes-only-active" className="cursor-pointer whitespace-nowrap pointer-coarse:py-3.5">
+            Solo activos
+          </Label>
+        </div>
 
-      <TestAthletesToggle
-        id="athletes-show-test"
-        includeTest={includeTest}
-        testAthleteCount={testAthleteCount}
-      />
+        <TestAthletesToggle
+          id="athletes-show-test"
+          includeTest={includeTest}
+          testAthleteCount={testAthleteCount}
+          etiqueta="Atletas de prueba"
+        />
+      </div>
     </div>
   );
 }
