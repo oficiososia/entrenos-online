@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FilaDeLista, ListaAgrupada } from "@/components/ui/lista-agrupada";
 import { updateProfile } from "@/app/(app)/settings/actions";
 
 interface ProfileFormProps {
@@ -39,37 +39,30 @@ export function ProfileForm({ initialDisplayName, email }: ProfileFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="display_name">Nombre</Label>
-        <Input
-          id="display_name"
-          name="display_name"
-          type="text"
-          autoComplete="name"
-          minLength={2}
-          maxLength={80}
-          required
-          disabled={isPending}
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="email">Email</Label>
-        <Input
-          id="email"
-          name="email"
-          type="email"
-          value={email}
-          readOnly
-          disabled
-          className="cursor-not-allowed"
-        />
-        <p className="text-xs text-muted-foreground">
-          Para cambiar tu email contacta con el administrador.
-        </p>
-      </div>
+      {/* La lista agrupada de iOS (pulido 21-dic-2026), como Cuenta: antes
+          eran dos campos sueltos con su etiqueta encima. */}
+      <ListaAgrupada titulo="Perfil" pie="Para cambiar tu email, contacta con el administrador.">
+        <FilaDeLista etiqueta={<label htmlFor="display_name">Nombre</label>}>
+          <Input
+            id="display_name"
+            name="display_name"
+            type="text"
+            autoComplete="name"
+            minLength={2}
+            maxLength={80}
+            required
+            disabled={isPending}
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            className="h-11 max-w-[60%] flex-[2] border-0 bg-transparent px-0 text-right text-[15px] shadow-none sm:max-w-xs dark:bg-transparent"
+          />
+        </FilaDeLista>
+        <FilaDeLista etiqueta="Email">
+          <span id="email" className="min-w-0 max-w-[65%] truncate text-right text-[15px] text-muted-foreground" title={email}>
+            {email}
+          </span>
+        </FilaDeLista>
+      </ListaAgrupada>
 
       {error ? (
         <p role="alert" className="text-sm text-destructive">

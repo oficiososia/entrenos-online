@@ -68,11 +68,16 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     profile?.voice_provider === "browser" ? "browser" : "server";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-4 sm:px-6">
+    // El mismo ancho y relleno que el resto de pantallas (la cabecera de marca
+    // quedaba más estrecha y descentrada); lo que se lee va a 3xl dentro.
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
       <CabeceraDeMarca comoH1 compacta titulo="Ajustes" />
 
-      <Tabs defaultValue={defaultTab}>
-        <TabsList className="max-w-full justify-start overflow-x-auto">
+      <Tabs defaultValue={defaultTab} className="max-w-3xl">
+        {/* Desliza de lado sin barra a la vista (a 375 px no caben las cinco).
+            `overflow-y-hidden`: con solo `overflow-x-auto` el área táctil de
+            los segmentos desbordaba en vertical y salía una barra con flechas. */}
+        <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="profile" className={TAB_CLASS}>Perfil</TabsTrigger>
           <TabsTrigger value="preferences" className={TAB_CLASS}>Apariencia</TabsTrigger>
           <TabsTrigger value="integraciones" className={TAB_CLASS}>Integraciones</TabsTrigger>
@@ -80,14 +85,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <TabsTrigger value="account" className={TAB_CLASS}>Cuenta</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" className="mt-6 max-w-xl">
+        <TabsContent value="profile" className="mt-4 max-w-xl">
           <ProfileForm
             initialDisplayName={initialDisplayName}
             email={email}
           />
         </TabsContent>
 
-        <TabsContent value="preferences" className="mt-6 flex max-w-xl flex-col gap-8">
+        <TabsContent value="preferences" className="mt-4 flex max-w-xl flex-col gap-8">
           <PreferencesCard />
           <section className="flex flex-col gap-3">
             <h2 className="text-base font-semibold text-foreground">Voz</h2>
@@ -95,7 +100,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </section>
         </TabsContent>
 
-        <TabsContent value="integraciones" className="mt-6">
+        <TabsContent value="integraciones" className="mt-4">
           <IntegracionesCard
             coachKeyConfigurada={coachApiKey() !== null}
             oauthConfigurado={altaOauthHecha()}
@@ -110,11 +115,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           />
         </TabsContent>
 
-        <TabsContent value="reserva" className="mt-6">
+        <TabsContent value="reserva" className="mt-4">
           <FuncionesEnReservaCard inicial={funcionesEnReserva} />
         </TabsContent>
 
-        <TabsContent value="account" className="mt-6 max-w-xl">
+        <TabsContent value="account" className="mt-4 max-w-xl">
           <div className="flex flex-col gap-8">
             <AccountCard role={role} emailConfirmed={emailConfirmed} />
             {/* El encargo del tratamiento (art. 28): sin él no se lanzan informes. */}
