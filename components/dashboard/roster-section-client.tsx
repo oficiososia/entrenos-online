@@ -56,20 +56,24 @@ export function RosterSectionClient({
 
   return (
     <>
-      {rows.length > 0 && (
-        <RiskRibbon
-          rows={rows}
-          onFilter={handleFilter}
-          unreadByAthlete={unreadByAthlete}
-        />
-      )}
       <section className="rounded-xl bg-card px-4 pt-3 pb-3 shadow-tarjeta">
         <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          {/* La barra de la tarjeta: título, avisos (filtran la tabla) e
+              interruptor, en una línea; los avisos ya no ocupan fila propia. */}
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="text-lg font-bold tracking-[-0.015em] text-foreground">
               Mis atletas
             </h2>
+            {rows.length > 0 && (
+              <RiskRibbon
+                rows={rows}
+                onFilter={handleFilter}
+                unreadByAthlete={unreadByAthlete}
+                activo={condition}
+              />
+            )}
             <TestAthletesToggle
+              className="ml-auto flex items-center gap-2"
               id="roster-show-test-athletes"
               includeTest={includeTest}
               testAthleteCount={testAthleteCount}

@@ -14,6 +14,8 @@ interface RiskRibbonProps {
    * aplicada o sin mensajes: el 4º pill simplemente no se pinta.
    */
   unreadByAthlete?: Record<string, number>;
+  /** El aviso que filtra ahora la tabla (se ve pulsado). */
+  activo?: RiskCondition | null;
 }
 
 export type RiskCondition = "fatigue" | "no-sync" | "missed" | "unread-messages";
@@ -31,6 +33,7 @@ export function RiskRibbon({
   rows,
   onFilter,
   unreadByAthlete = EMPTY_UNREAD,
+  activo = null,
 }: RiskRibbonProps) {
   // `classifyTsb` es la regla CANÓNICA de fatiga (`lib/periodization/coach-metrics.ts`,
   // pura y con test): TSB <= -20. Este pill tenía su propio umbral `-25`, así
@@ -56,31 +59,31 @@ export function RiskRibbon({
     <div
       role="alert"
       aria-label="Alertas del equipo"
-      className="flex flex-wrap gap-2"
+      className="flex flex-wrap items-center gap-1.5"
     >
       {fatigued > 0 && (
-        <AvisoBoton punto="bg-destructive" cifra={fatigued} tinta="text-destructive" onClick={() => onFilter?.("fatigue")}>
+        <AvisoBoton punto="bg-destructive" cifra={fatigued} tinta="text-destructive" pulsado={activo === "fatigue"} onClick={() => onFilter?.("fatigue")}>
           {fatigued === 1
             ? "1 atleta con fatiga elevada"
             : `${fatigued} atletas con fatiga elevada`}
         </AvisoBoton>
       )}
       {noSync > 0 && (
-        <AvisoBoton punto="bg-amber-500" cifra={noSync} tinta="text-aviso" onClick={() => onFilter?.("no-sync")}>
+        <AvisoBoton punto="bg-amber-500" cifra={noSync} tinta="text-aviso" pulsado={activo === "no-sync"} onClick={() => onFilter?.("no-sync")}>
           {noSync === 1
             ? "1 atleta sin sincronizar"
             : `${noSync} atletas sin sincronizar`}
         </AvisoBoton>
       )}
       {missed > 0 && (
-        <AvisoBoton punto="bg-orange-500" cifra={missed} tinta="text-meta-ink" onClick={() => onFilter?.("missed")}>
+        <AvisoBoton punto="bg-orange-500" cifra={missed} tinta="text-meta-ink" pulsado={activo === "missed"} onClick={() => onFilter?.("missed")}>
           {missed === 1
             ? "1 atleta con sesiones sin hacer"
             : `${missed} atletas con sesiones sin hacer`}
         </AvisoBoton>
       )}
       {withUnread > 0 && (
-        <AvisoBoton punto="bg-amber-500" cifra={withUnread} tinta="text-aviso" onClick={() => onFilter?.("unread-messages")}>
+        <AvisoBoton punto="bg-amber-500" cifra={withUnread} tinta="text-aviso" pulsado={activo === "unread-messages"} onClick={() => onFilter?.("unread-messages")}>
           {withUnread === 1
             ? "1 atleta con mensajes sin leer"
             : `${withUnread} atletas con mensajes sin leer`}
@@ -91,22 +94,24 @@ export function RiskRibbon({
 }
 
 /**
- * Un aviso del equipo: una píldora blanca de 44 px con la cifra (en la tinta
- * del estado) y su frase al lado, en una sola línea. Antes era una tarjeta de
- * ~90 px de alto por aviso y empujaba la tabla hacia abajo (21-dic-2026). La
- * cifra es solo visual (`aria-hidden`): el nombre accesible sigue siendo la
- * frase de siempre.
+ * Un aviso del equipo: una pastilla de la barra de «Mis atletas», con la cifra
+ * (en la tinta del estado) y su frase al lado, en una sola línea. Antes iba en
+ * una fila propia encima de la tarjeta (pulido 21-dic-2026); pulsada, filtra la
+ * tabla y se ve hundida. La cifra es solo visual (`aria-hidden`): el nombre
+ * accesible sigue siendo la frase de siempre.
  */
 function AvisoBoton({
   punto,
   cifra,
   tinta,
+  pulsado,
   onClick,
   children,
 }: {
   punto: string;
   cifra: number;
   tinta: string;
+  pulsado: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -114,13 +119,16 @@ function AvisoBoton({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-card py-1.5 pr-4 pl-3 text-left text-foreground shadow-tarjeta transition-colors hover:bg-accent foco"
+      aria-pressed={pulsado}
+      className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full py-1 pr-3 pl-2.5 text-left text-foreground transition-colors foco active:scale-[0.98] pointer-coarse:h-11 ${
+        pulsado ? "bg-card shadow-[0_1px_3px_rgb(0_0_0/0.12)] ring-1 ring-border" : "bg-secondary hover:bg-muted"
+      }`}
     >
       <span className="flex items-center gap-1.5" aria-hidden="true">
-        <span className={`size-2 shrink-0 rounded-full ${punto}`} />
-        <span className={`font-titulo text-[20px] leading-none font-bold tabular-nums ${tinta}`}><Contador valor={cifra} /></span>
+        <span className={`size-1.5 shrink-0 rounded-full ${punto}`} />
+        <span className={`font-titulo text-[15px] leading-none font-bold tabular-nums ${tinta}`}><Contador valor={cifra} /></span>
       </span>
-      <span className="text-sm text-muted-foreground">{children}</span>
+      <span className="text-[13px] text-muted-foreground">{children}</span>
     </button>
   );
 }

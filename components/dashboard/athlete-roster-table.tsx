@@ -373,7 +373,9 @@ function Th({
 /** Columnas de cifras: estrechas por debajo de xl para que la tabla quepa
  *  entera en el iPad horizontal con el lateral abierto (unos 690 px) y en un
  *  portátil de 1366 (unos 1030). */
-const COLUMNA_NUMERICA = "text-center tabular-nums max-2xl:px-1.5";
+// `w-px`: las columnas de cifras y de avisos miden lo que su contenido; el
+// ancho que sobra va a la del atleta, que ya no corta nombres (pulido 21-dic).
+const COLUMNA_NUMERICA = "w-px text-center tabular-nums max-2xl:px-1.5";
 /** «Sin hacer», «Sin leer»: por debajo de 2xl, en dos líneas. */
 const CABECERA_EN_DOS_LINEAS = "max-2xl:whitespace-normal max-2xl:leading-tight";
 const CABECERA_FIJA = "sticky top-0 z-20 bg-card shadow-[inset_0_-1px_0_var(--border)]";
@@ -500,7 +502,7 @@ export function AthleteRosterTable({
               <Th col="name" sort={sort} onSort={toggleSort} className="left-0 z-30">
                 Atleta
               </Th>
-              <Th col="riskScore" sort={sort} onSort={toggleSort}>
+              <Th col="riskScore" sort={sort} onSort={toggleSort} className="w-px">
                 Avisos
               </Th>
               <Th col="complianceWeek" sort={sort} onSort={toggleSort} className={COLUMNA_NUMERICA}>
@@ -526,7 +528,7 @@ export function AthleteRosterTable({
               >
                 Sin leer
               </Th>
-              <TableHead className={`w-10 ${CABECERA_FIJA}`} />
+              <TableHead className={`w-px ${CABECERA_FIJA}`} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -546,7 +548,7 @@ export function AthleteRosterTable({
                     </Avatar>
                     <span className="flex min-w-0 flex-col leading-tight">
                       <span
-                        className="max-w-[116px] truncate font-medium text-foreground xl:max-w-[220px]"
+                        className="max-w-[176px] truncate font-medium text-foreground lg:max-w-[200px] xl:max-w-[260px]"
                         title={row.name}
                       >
                         {row.name}
@@ -555,7 +557,7 @@ export function AthleteRosterTable({
                           no cabía en el iPad vertical (QA ENT-05). */}
                       {row.nextAEvent ? (
                         <span
-                          className="flex max-w-[116px] items-baseline gap-1 text-xs text-muted-foreground xl:max-w-[220px]"
+                          className="flex max-w-[176px] items-baseline gap-1 text-xs text-muted-foreground lg:max-w-[200px] xl:max-w-[260px]"
                           title={row.nextAEvent.name}
                         >
                           <span className="truncate">A: {row.nextAEvent.name}</span>
