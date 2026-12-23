@@ -423,6 +423,23 @@ const ALLOWED_VIDEO_MIME: Record<string, string> = {
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // 80 MB
 const BUCKET = "strength-media";
+/**
+ * Los bucles con licencia que le dejamos preparados al entrenador
+ * (`entrenos-archivo/2026-12-21-videos-ejercicios/subir/`) se llaman
+ * `<carpeta>.cc-by-sa.mp4`. Ese nombre se CONSERVA al subirlos: la app del
+ * atleta lo lee para pintar debajo el crédito que exige la licencia
+ * (entrenos-atleta `lib/ejercicios/media.ts`). Cualquier otro fichero se guarda
+ * como `media.<ext>`, sin el nombre que traía del móvil o del ordenador.
+ */
+const NOMBRE_DE_BUCLE_CON_LICENCIA = /^[a-z0-9_]+\.cc-by-sa\.(mp4|webm)$/;
+
+function nombreAlSubir(file: File, ext: string): string {
+  const original = file.name.trim().toLowerCase();
+  if (NOMBRE_DE_BUCLE_CON_LICENCIA.test(original) && original.endsWith(`.${ext}`)) {
+    return original;
+  }
+  return `media.${ext}`;
+}
 
 async function resolveExerciseCode(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -495,7 +512,7 @@ async function uploadGymExerciseMediaImpl(
   const resolved = await resolveExerciseCode(supabase, idParsed.data);
   if (!resolved.ok) return resolved;
   const folder = resolved.code;
-  const newPath = `${folder}/media.${ext}`;
+  const newPath = `${folder}/${nombreAlSubir(file, ext)}`;
 
   const { data: existing } = await supabase.storage.from(BUCKET).list(folder);
   if (existing && existing.length > 0) {

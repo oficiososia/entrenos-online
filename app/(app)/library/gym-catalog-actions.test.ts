@@ -366,6 +366,31 @@ describe("uploadGymExerciseMedia", () => {
     }
   });
 
+  it.each([
+    ["sentadilla_trasera.cc-by-sa.mp4", "video/mp4", "sentadilla_trasera/sentadilla_trasera.cc-by-sa.mp4"],
+    ["press_banca.cc-by-sa.mp4", "video/mp4", "sentadilla_trasera/press_banca.cc-by-sa.mp4"],
+    ["IMG_2041.MOV", "video/quicktime", "sentadilla_trasera/media.mov"],
+    ["mi video.cc-by-sa.mp4", "video/mp4", "sentadilla_trasera/media.mp4"],
+    ["foto.cc-by-sa.mp4", "image/jpeg", "sentadilla_trasera/media.jpg"],
+  ])("guarda %s (%s) en %s", async (nombre, tipo, ruta) => {
+    const upload = vi.fn(async () => ({ error: null }));
+    supabaseRef.client = makeFakeSupabase({
+      tableQueues: {
+        strength_exercises: [
+          { data: { code: "sentadilla_trasera" }, error: null },
+          { data: null, error: null },
+        ],
+      },
+      storage: { upload },
+    });
+    const fd = new FormData();
+    fd.append("media", fileOf(200 * 1024, tipo, nombre));
+
+    const res = await uploadGymExerciseMedia(1, fd);
+    expect(res.ok).toBe(true);
+    expect(upload).toHaveBeenCalledWith(ruta, expect.anything(), expect.anything());
+  });
+
   it("sin sesión, devuelve error de sesión expirada sin tocar storage", async () => {
     userRef.current = null;
     const client = makeFakeSupabase();

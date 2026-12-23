@@ -189,9 +189,16 @@ export const GYM_SIN_FOTO_A_PROPOSITO: Readonly<Record<string, string>> = {
   bird_dog: "No había ninguna fiel en free-exercise-db.",
 };
 
-/** Procedencia de toda la media del catálogo. Se enseña en la ficha. */
+/**
+ * Procedencia de la media del catálogo. Se enseña en la ficha.
+ *
+ * Las fotos sembradas salen de free-exercise-db, cuyo README avisa desde el
+ * 16-dic-2026 de que sus imágenes NO son de dominio público (se recopilaron de
+ * la web): son provisionales y hay que cambiarlas por media propia o con
+ * licencia (ver `entrenos-archivo/2026-12-21-videos-ejercicios`).
+ */
 export const GYM_MEDIA_PROCEDENCIA =
-  "Origen: free-exercise-db (The Unlicense, dominio público), guardada en nuestro propio almacén de imágenes. Es público: cualquiera con el enlace la ve.";
+  "Las fotos que venían puestas son provisionales: salen de una base pública sin licencia clara para usarlas aquí. Cámbialas por tu propio vídeo (o por uno de los bucles con licencia que te hemos preparado). Lo que subas es público: cualquiera con el enlace lo ve.";
 
 /* -------------------------------------------------------------------------- */
 /* PAPEL — que hace este ejercicio en la fase que estas mirando                */
