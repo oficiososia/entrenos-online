@@ -37,6 +37,7 @@ import { altaOauthHecha } from "@/lib/intervals/oauth";
 import { esResultadoDeTraida } from "@/lib/intervals/resultado-de-la-traida";
 import { hoyEnMadrid, shiftIso } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
+import { FUENTE_SUBIDA } from "@/lib/actividades/gemelas";
 
 export interface ImportacionDeMisAtletas {
   /** Los que tienen intervals.icu enlazado. */
@@ -58,8 +59,6 @@ interface FilaDeEstado {
   ultima_actividad: string | null;
 }
 
-/** El origen de lo que el atleta sube a mano desde su app: no llegó de intervals.icu. */
-const SUBIDA_A_MANO = "NEXO_FIT";
 const PAGINA = 1000;
 
 const faltaLaFuncion = (e: { code?: string | null }) => e.code === "PGRST202" || e.code === "42883";
@@ -74,7 +73,7 @@ async function leerSinLaMigracion(supabase: SupabaseClient, ids: readonly string
           .from("intervals_activities")
           .select("start_date_local")
           .eq("athlete_id", id)
-          .or(`source.is.null,source.neq.${SUBIDA_A_MANO}`)
+          .or(`source.is.null,source.neq.${FUENTE_SUBIDA}`)
           .order("start_date_local", { ascending: false })
           .limit(1),
       ]);
@@ -150,7 +149,7 @@ async function leerCostumbre(
   if (!actividades || !hechas) return out;
   for (const f of actividades) {
     const suyo = out.get(f.athlete_id);
-    (f.source === SUBIDA_A_MANO ? suyo?.aMano : suyo?.con)?.push(f.start_date_local.slice(0, 10));
+    (f.source === FUENTE_SUBIDA ? suyo?.aMano : suyo?.con)?.push(f.start_date_local.slice(0, 10));
   }
   for (const f of hechas) out.get(f.microcycles.mesocycles.periodizations.athlete_id)?.aMano.push(f.scheduled_date);
   return out;

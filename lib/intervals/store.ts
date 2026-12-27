@@ -4,8 +4,9 @@ import "server-only";
 /**
  * Guardar lo traído de intervals.icu (`intervals_activities` y su detalle).
  * Cada actividad de intervals.icu es una sesión por sí misma: no hay gemelas
- * que enlazar al guardar (lo de TrainingPeaks se casa al LEER, en
- * `lib/actividades/fusion.ts`).
+ * que enlazar al guardar. Lo de TrainingPeaks y lo que el atleta subió a mano
+ * se casan al LEER (`lib/actividades/fusion.ts` y `gemelas.ts`); una subida
+ * tiene otro id, así que esto no la pisa.
  *
  * TOLERA QUE LA MIGRACIÓN 20261013100000 NO ESTÉ: si faltan las columnas
  * nuevas o la tabla de detalle, guarda las columnas de siempre y lo dice en el
