@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { credencialDelAtleta, resolvedorSinSesion, tokenSinSesion } from "@/lib/intervals/token-sin-sesion";
+import { credencialDelAtleta, permisoSinSesion, resolvedorSinSesion, tokenSinSesion } from "@/lib/intervals/token-sin-sesion";
 
 const CLAVE = { kind: "coach-key" as const, apiKey: "clave" };
 const conRpc = (r: { data?: unknown; error?: { code?: string; message?: string } | null } | Error) => ({
@@ -47,5 +47,15 @@ describe("resolvedorSinSesion", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const de = resolvedorSinSesion(conRpc({ data: null }) as never, "reloj_cron_token", "s", CLAVE);
     expect(await de("a1")).toBeNull();
+  });
+});
+
+describe("permisoSinSesion", () => {
+  it("distingue no haber dado el permiso de no haberlo podido leer", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const de = (r: unknown) => permisoSinSesion(conRpc(r as never) as never, "icu_traida_token", "s", CLAVE)("a1");
+    expect(await de({ data: null })).toEqual({ estado: "sin_permiso" });
+    expect(await de({ data: "tok" })).toEqual({ estado: "ok", credential: { kind: "athlete-token", accessToken: "tok" } });
+    expect(await de({ error: { code: "57014", message: "timeout" } })).toEqual({ estado: "error" });
   });
 });

@@ -26,6 +26,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const BIEN = { athleteId: "a1", ok: true, resultado: "importadas", nuevas: 3, ids: ["i1"], guardadas: 5 };
+const SIN = { athleteId: "a2", ok: false, resultado: "sin_permiso", motivo: "sin_permiso" };
+
 const pedir = (auth?: string) =>
   GET(new Request("https://x/api/cron/intervals", { headers: auth ? { authorization: auth } : {} }));
 
@@ -37,13 +40,41 @@ describe("GET /api/cron/intervals", () => {
   });
 
   it("con el secreto, delega con el secreto de la base y la clave del entrenador", async () => {
-    pasada.mockResolvedValue({ ok: true, atletas: [{ athleteId: "a1", ok: true }, { athleteId: "a2", ok: false, motivo: "x" }] });
+    pasada.mockResolvedValue({ ok: true, emparejados: 0, atletas: [BIEN, SIN] });
     const r = await pedir("Bearer cron-xyz");
-    expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ ok: true, atletas: 2, fallidos: 1 });
     expect(pasada.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz", credential: { kind: "coach-key", apiKey: "clave-xyz" } });
-    // A cada atleta con SU token (la clave, solo para emparejar y de respaldo sin la migración).
-    expect(typeof pasada.mock.calls[0][0].credencialDe).toBe("function");
+    // A cada atleta con SU permiso (la clave, solo para emparejar y de respaldo sin la migración).
+    expect(typeof pasada.mock.calls[0][0].permisoDe).toBe("function");
+    // Con alguno sí y alguno no: contesta, pero no dice que fue bien.
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      ok: false,
+      estado: "con_problemas",
+      atletas: 2,
+      nuevas: 3,
+      porResultado: { importadas: 1, sin_permiso: 1 },
+      emparejados: 0,
+      detalle: [
+        { athleteId: "a1", resultado: "importadas", nuevas: 3 },
+        { athleteId: "a2", resultado: "sin_permiso", nuevas: 0 },
+      ],
+    });
+  });
+
+  it("si nadie ha dado su permiso, 500 y lo dice en el registro (antes acababa como bien)", async () => {
+    pasada.mockResolvedValue({ ok: true, emparejados: 0, atletas: [SIN, { ...SIN, athleteId: "a3" }] });
+    const r = await pedir("Bearer cron-xyz");
+    expect(r.status).toBe(500);
+    expect(await r.json()).toMatchObject({ ok: false, estado: "fallida", porResultado: { sin_permiso: 2 } });
+    expect(console.error).toHaveBeenCalledWith("[cron.intervals] fallida · 2 atletas · 0 actividades nuevas · sin_permiso: 2");
+  });
+
+  it("todos bien, o nadie a quien traer: 200 y ok", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    pasada.mockResolvedValue({ ok: true, emparejados: 0, atletas: [BIEN] });
+    expect(await (await pedir("Bearer cron-xyz")).json()).toMatchObject({ ok: true, estado: "bien" });
+    pasada.mockResolvedValue({ ok: true, emparejados: 0, atletas: [] });
+    expect((await pedir("Bearer cron-xyz")).status).toBe(200);
   });
 
   it("si otra pasada sigue en marcha, 200 sin hacer nada (no es un fallo)", async () => {

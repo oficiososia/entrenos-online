@@ -42,10 +42,14 @@ import "server-only";
  *    20261119100000). Un atleta sin segmentos cuesta una llamada; sin la
  *    migración, nada.
  *
- * La credencial es la clave del entrenador (`INTERVALS_ICU_API_KEY`): sin
- * sesión no se puede leer el token OAuth de cada atleta (su RPC comprueba
- * quién pregunta). Vale para todo atleta que haya aceptado al entrenador como
- * coach EN intervals.icu.
+ * La credencial es el permiso de CADA atleta (`token-sin-sesion.ts`); la clave
+ * del entrenador queda para emparejar.
+ *
+ * Cada pasada dice QUÉ pasó con cada atleta (`resultado-de-la-traida.ts`: N
+ * importadas, nada nuevo, sin permiso, permiso rechazado, fallo de
+ * intervals.icu, fallo nuestro) y lo deja apuntado (`apuntar-resultado.ts`),
+ * que es de donde sale el aviso al entrenador. Del 21 al 27-dic-2026 «sin
+ * permiso» acababa como si todo fuera bien, y nadie se enteró.
  *
  * Idempotente: cada actividad se guarda por su id (`on conflict`), y dos
  * pasadas del cron no se pisan (`icu_traida_turno`). Un atleta que falla no
@@ -57,7 +61,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database.types";
 import { deActividadIcu, fetchIcuActivities, type IcuActividadTraida, type RawIcuActivity } from "@/lib/intervals/activities";
 import type { IcuCredential } from "@/lib/intervals/auth";
-import type { CredencialPorAtleta } from "@/lib/intervals/token-sin-sesion";
+import { apuntarResultado, idsConocidos } from "@/lib/intervals/apuntar-resultado";
+import { resultadoDelFalloDeIcu, type ResultadoConExito, type ResultadoSinExito } from "@/lib/intervals/resultado-de-la-traida";
+import type { CredencialPorAtleta, PermisoPorAtleta } from "@/lib/intervals/token-sin-sesion";
 import { icuGet } from "@/lib/intervals/http";
 import { pedirDetalleIcu, picoDeVatios } from "@/lib/intervals/detalle";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
@@ -312,9 +318,13 @@ export type ResultadoDelAtleta =
   | {
       athleteId: string;
       ok: true;
+      resultado: ResultadoConExito;
       recibidas: number;
       deStrava: number;
+      /** Filas escritas: las nuevas y las que ya estaban en la ventana. */
       guardadas: number;
+      /** Las que no estaban. Sin la migración 20261228100000 no se sabe: cuenta las guardadas. */
+      nuevas: number;
       /** Los ids de intervals.icu de lo guardado (lo de Strava no está). */
       ids: string[];
       /** Carreras y bicis a las que se les guardó el detalle (streams) en esta pasada. */
@@ -322,7 +332,15 @@ export type ResultadoDelAtleta =
       /** Actividades a las que se les guardó la carga NUESTRA (TSS/ECO o su motivo). */
       conCarga: number;
     }
-  | { athleteId: string; ok: false; motivo: string };
+  | {
+      athleteId: string;
+      ok: false;
+      resultado: ResultadoSinExito;
+      /** El detalle, para quien llama. Puede traer texto de su API: NO va a los registros. */
+      motivo: string;
+      /** El código HTTP de intervals.icu, si contestó. */
+      http?: number;
+    };
 
 /** Guarda lo traído de un atleta por la RPC. `guardadas` = filas escritas. */
 async function guardar(
@@ -343,8 +361,7 @@ async function guardar(
   return { ok: true, guardadas: typeof data === "number" ? data : traidas.length };
 }
 
-/** Trae y guarda la ventana de UN atleta. Nunca lanza. */
-export async function traerDelAtletaSinSesion(input: {
+interface EntradaDelAtleta {
   supabase: ClienteSinSesion;
   secreto: string;
   athleteId: string;
@@ -355,7 +372,16 @@ export async function traerDelAtletaSinSesion(input: {
   fetchImpl?: typeof fetch;
   /** Pedir el detalle de carreras y bicis (sí por defecto). */
   conDetalle?: boolean;
-}): Promise<ResultadoDelAtleta> {
+}
+
+/** Trae y guarda la ventana de UN atleta, y apunta cómo ha ido. Nunca lanza. */
+export async function traerDelAtletaSinSesion(input: EntradaDelAtleta): Promise<ResultadoDelAtleta> {
+  const r = await traerYGuardar(input);
+  await apuntarResultado(input.supabase, input.secreto, input.athleteId, r.resultado);
+  return r;
+}
+
+async function traerYGuardar(input: EntradaDelAtleta): Promise<ResultadoDelAtleta> {
   const { athleteId } = input;
   try {
     const ventana = ventanaDeDias(input.hoy ?? new Date(), input.dias ?? DIAS_DEL_CRON);
@@ -367,10 +393,22 @@ export async function traerDelAtletaSinSesion(input: {
       newest: ventana.newest,
       fetchImpl: input.fetchImpl,
     });
-    if (!traida.ok) return { athleteId, ok: false, motivo: `intervals.icu: ${traida.message}` };
+    if (!traida.ok) {
+      return {
+        athleteId,
+        ok: false,
+        resultado: resultadoDelFalloDeIcu(traida.reason),
+        motivo: `intervals.icu: ${traida.message}`,
+        ...(traida.status ? { http: traida.status } : {}),
+      };
+    }
     const propias = traida.data.filter((t) => !esDeStrava(t));
+    const ids = propias.map((t) => t.fila.id);
+    // Antes de guardar: después ya estarían todas.
+    const conocidas = await idsConocidos(input.supabase, input.secreto, athleteId, ids);
     const g = await guardar(input.supabase, input.secreto, athleteId, propias);
-    if (!g.ok) return { athleteId, ok: false, motivo: g.motivo };
+    if (!g.ok) return { athleteId, ok: false, resultado: "error_nexo", motivo: g.motivo };
+    const nuevas = conocidas ? ids.filter((id) => !conocidas.has(id)).length : g.guardadas;
     const conDetalle =
       input.conDetalle === false
         ? 0
@@ -389,15 +427,17 @@ export async function traerDelAtletaSinSesion(input: {
     return {
       athleteId,
       ok: true,
+      resultado: nuevas > 0 ? "importadas" : "nada_nuevo",
       recibidas: traida.data.length,
       deStrava: traida.data.length - propias.length,
       guardadas: g.guardadas,
-      ids: propias.map((t) => t.fila.id),
+      nuevas,
+      ids,
       conDetalle,
       conCarga,
     };
   } catch (e) {
-    return { athleteId, ok: false, motivo: e instanceof Error ? e.message : "error desconocido" };
+    return { athleteId, ok: false, resultado: "error_nexo", motivo: e instanceof Error ? e.message : "error desconocido" };
   }
 }
 
@@ -419,11 +459,11 @@ export async function pasadaDelCron(input: {
   /** La clave del entrenador: SOLO para emparejar (la lista de sus atletas) y de respaldo sin la migración del token. */
   credential: IcuCredential;
   /**
-   * Con qué se le trae a cada atleta: su token (`resolvedorSinSesion`,
-   * lib/intervals/token-sin-sesion.ts). `null` = no se le trae. Sin esto, la
-   * `credential` de arriba para todos, como antes de la revisión del 20-dic.
+   * Con qué se le trae a cada atleta: su permiso (`permisoSinSesion`,
+   * lib/intervals/token-sin-sesion.ts). Sin esto, la `credential` de arriba
+   * para todos, como antes de la revisión del 20-dic.
    */
-  credencialDe?: CredencialPorAtleta;
+  permisoDe?: PermisoPorAtleta;
   dias?: number;
   hoy?: Date;
   fetchImpl?: typeof fetch;
@@ -453,10 +493,13 @@ export async function pasadaDelCron(input: {
 
     const resultados: ResultadoDelAtleta[] = [];
     for (const a of atletas) {
-      const credential = input.credencialDe ? await input.credencialDe(a.athlete_id) : input.credential;
-      if (!credential) {
-        // Sin su token no se le habla (condiciones de intervals.icu, 31-dic-2026).
-        resultados.push({ athleteId: a.athlete_id, ok: false, motivo: "sin_token" });
+      const permiso = input.permisoDe ? await input.permisoDe(a.athlete_id) : ({ estado: "ok", credential: input.credential } as const);
+      if (permiso.estado !== "ok") {
+        // Sin su permiso no se le habla (condiciones de intervals.icu, 31-dic-2026).
+        const resultado = permiso.estado === "sin_permiso" ? "sin_permiso" : "error_nexo";
+        await apuntarResultado(supabase, secreto, a.athlete_id, resultado);
+        console.error("[icu.cron]", a.athlete_id, resultado);
+        resultados.push({ athleteId: a.athlete_id, ok: false, resultado, motivo: resultado });
         continue;
       }
       const r = await traerDelAtletaSinSesion({
@@ -464,12 +507,12 @@ export async function pasadaDelCron(input: {
         secreto,
         athleteId: a.athlete_id,
         icuAthleteId: a.icu_athlete_id,
-        credential,
+        credential: permiso.credential,
         dias: input.dias,
         hoy: input.hoy,
         fetchImpl: input.fetchImpl,
       });
-      if (!r.ok) console.error("[icu.cron]", a.athlete_id, r.motivo);
+      if (!r.ok) console.error("[icu.cron]", a.athlete_id, r.resultado, r.http ?? "");
       resultados.push(r);
     }
     return { ok: true, atletas: resultados, emparejados };

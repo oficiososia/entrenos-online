@@ -48,6 +48,8 @@ function clienteRpc(opts: {
   guardarFallaPara?: string;
   /** Lo que devuelve `icu_traida_contexto_carga` (sin esto, la RPC «no existe»). */
   contexto?: Record<string, unknown>;
+  /** Las que ya estaban (`icu_traida_conocidas`). Sin esto, la migración 20261228100000 no está. */
+  conocidas?: string[];
 } = {}) {
   const llamadas: Llamada[] = [];
   const rpc = async (fn: string, args: Record<string, unknown>) => {
@@ -63,6 +65,11 @@ function clienteRpc(opts: {
       case "icu_traida_contexto_carga":
         if (!opts.contexto) return { data: null, error: { message: `rpc desconocida ${fn}` } };
         return { data: opts.contexto, error: null };
+      case "icu_traida_conocidas":
+        if (!opts.conocidas) return { data: null, error: { code: "PGRST202", message: "no existe" } };
+        return { data: (args.p_ids as string[]).filter((x) => opts.conocidas!.includes(x)), error: null };
+      case "icu_traida_estado_guardar":
+        return opts.conocidas ? { data: null, error: null } : { data: null, error: { code: "PGRST202", message: "no existe" } };
       case "icu_traida_carga":
         return { data: (args.p_cargas as unknown[]).length, error: null };
       case "icu_traida_guardar":
@@ -144,7 +151,9 @@ describe("traerDelAtletaSinSesion", () => {
       hoy: HOY,
       fetchImpl: api({ i9: [raw("i1"), raw("i2", { source: "STRAVA" })] }),
     });
-    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"], conDetalle: 0, conCarga: 0 });
+    expect(r).toEqual({
+      athleteId: "a1", ok: true, resultado: "importadas", recibidas: 2, deStrava: 1, guardadas: 1, nuevas: 1, ids: ["i1"], conDetalle: 0, conCarga: 0,
+    });
     const g = llamadas.find((l) => l.fn === "icu_traida_guardar")!;
     expect(g.args.p_athlete_id).toBe("a1");
     expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);
@@ -158,9 +167,9 @@ describe("traerDelAtletaSinSesion", () => {
     });
     expect(r).toMatchObject({ ok: true, guardadas: 1 });
     const orden = llamadas.map((l) => l.fn);
-    expect(orden.at(-1)).toBe("icu_traida_segmentos");
+    expect(orden.slice(-2)).toEqual(["icu_traida_segmentos", "icu_traida_estado_guardar"]);
     expect(orden.indexOf("icu_traida_segmentos")).toBeGreaterThan(orden.indexOf("icu_traida_contexto_carga"));
-    expect(llamadas.at(-1)!.args).toEqual({ p_secret: SECRETO, p_athlete_id: "a1" });
+    expect(llamadas.at(-2)!.args).toEqual({ p_secret: SECRETO, p_athlete_id: "a1" });
   });
 
   it("un fallo de su API o de la base sale como resultado, sin lanzar", async () => {
@@ -168,20 +177,41 @@ describe("traerDelAtletaSinSesion", () => {
     const deApi = await traerDelAtletaSinSesion({
       supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: 403 }),
     });
-    expect(deApi).toMatchObject({ ok: false, motivo: expect.stringContaining("intervals.icu") });
+    expect(deApi).toMatchObject({ ok: false, resultado: "permiso_rechazado", http: 403, motivo: expect.stringContaining("intervals.icu") });
     const deBase = await traerDelAtletaSinSesion({
       supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: [raw("i1")] }),
     });
-    expect(deBase).toMatchObject({ ok: false, motivo: expect.stringContaining("base") });
+    expect(deBase).toMatchObject({ ok: false, resultado: "error_nexo", motivo: expect.stringContaining("base") });
+  });
+
+  it.each([
+    ["importadas, y cuenta solo las que no estaban", [raw("i1"), raw("i2"), raw("i3")], "importadas", 2],
+    ["nada nuevo: las que llegan ya estaban", [raw("i1")], "nada_nuevo", 0],
+    ["nada nuevo: no llega ninguna", [], "nada_nuevo", 0],
+    ["permiso rechazado con un 401", 401, "permiso_rechazado", undefined],
+    ["permiso rechazado con un 403", 403, "permiso_rechazado", undefined],
+    ["fallo de intervals.icu con un 500", 500, "error_proveedor", undefined],
+    ["fallo de intervals.icu con un 429", 429, "error_proveedor", undefined],
+  ])("dice y apunta su resultado: %s", async (_, respuesta, resultado, nuevas) => {
+    const { supabase, llamadas } = clienteRpc({ conocidas: ["i1"] });
+    const r = await traerDelAtletaSinSesion({
+      supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, conDetalle: false, fetchImpl: api({ i9: respuesta }),
+    });
+    expect(r.resultado).toBe(resultado);
+    expect(r.ok ? r.nuevas : undefined).toBe(nuevas);
+    expect(llamadas.filter((l) => l.fn === "icu_traida_estado_guardar").map((l) => l.args)).toEqual([
+      { p_secret: SECRETO, p_athlete_id: "a1", p_resultado: resultado },
+    ]);
   });
 });
 
 describe("pasadaDelCron", () => {
-  it("con `credencialDe`, a cada atleta con SU token; sin token no se le trae (revisión 20-dic)", async () => {
-    const { supabase } = clienteRpc({
+  it("con `permisoDe`, a cada atleta con SU token; sin token no se le trae (revisión 20-dic)", async () => {
+    const { supabase, llamadas } = clienteRpc({
       atletas: [
         { athlete_id: "a1", icu_athlete_id: "i9" },
         { athlete_id: "a2", icu_athlete_id: "i8" },
+        { athlete_id: "a3", icu_athlete_id: "i7" },
       ],
     });
     const auths: string[] = [];
@@ -194,7 +224,8 @@ describe("pasadaDelCron", () => {
       supabase,
       secreto: SECRETO,
       credential: CLAVE,
-      credencialDe: async (id) => (id === "a1" ? { kind: "athlete-token", accessToken: "tok-a1" } : null),
+      permisoDe: async (id) =>
+        id === "a1" ? { estado: "ok", credential: { kind: "athlete-token", accessToken: "tok-a1" } } : id === "a2" ? { estado: "sin_permiso" } : { estado: "error" },
       hoy: HOY,
       fetchImpl,
       emparejar: async () => ({ ok: true, atletas: [] }) as never,
@@ -203,8 +234,12 @@ describe("pasadaDelCron", () => {
     if (!r.ok) return;
     expect(r.atletas).toEqual([
       expect.objectContaining({ athleteId: "a1", ok: true }),
-      { athleteId: "a2", ok: false, motivo: "sin_token" },
+      { athleteId: "a2", ok: false, resultado: "sin_permiso", motivo: "sin_permiso" },
+      // No haber podido leer su permiso no es que no lo haya dado.
+      { athleteId: "a3", ok: false, resultado: "error_nexo", motivo: "error_nexo" },
     ]);
+    const apuntados = llamadas.filter((l) => l.fn === "icu_traida_estado_guardar").map((l) => [l.args.p_athlete_id, l.args.p_resultado]);
+    expect(apuntados).toEqual([["a1", "importadas"], ["a2", "sin_permiso"], ["a3", "error_nexo"]]);
     expect(auths.length).toBeGreaterThan(0);
     expect(auths.every((a) => a === "Bearer tok-a1")).toBe(true);
   });
@@ -228,6 +263,16 @@ describe("pasadaDelCron", () => {
     if (!r.ok) return;
     expect(r.atletas.map((a) => [a.athleteId, a.ok])).toEqual([["a1", true], ["a2", false], ["a3", true]]);
     expect(llamadas.at(-1)).toMatchObject({ fn: "icu_traida_turno", args: { p_soltar: true } });
+  });
+
+  it("en los registros van el atleta y el código, nunca lo que contesta su API", async () => {
+    const registro = vi.mocked(console.error);
+    const { supabase } = clienteRpc({ atletas: [{ athlete_id: "a1", icu_athlete_id: "i9" }], conocidas: [] });
+    const fetchImpl = (async () => new Response("detalle privado del atleta", { status: 500 })) as unknown as typeof fetch;
+    await pasadaDelCron({ supabase, secreto: SECRETO, credential: CLAVE, hoy: HOY, fetchImpl });
+    const dicho = registro.mock.calls.flat().map(String).join(" ");
+    expect(dicho).toContain("a1 error_proveedor 500");
+    expect(dicho).not.toMatch(/privado|clave-de-prueba|secreto-de-prueba/);
   });
 
   it("con el turno ocupado no hace nada (dos pasadas no se pisan)", async () => {

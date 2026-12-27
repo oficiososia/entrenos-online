@@ -10,14 +10,20 @@
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla con `ICU_TRAIDA_DB_SECRET` (RPC con
- * secreto) y a intervals.icu con la clave del entrenador.
+ * secreto) y a intervals.icu con el permiso de cada atleta.
+ *
+ * Lo que contesta (y lo que Vercel pinta): 200 y `ok: true` solo si se pudo con
+ * todos; `ok: false` si con alguno no, y 500 si con ninguno (el 21-dic-2026
+ * nadie tenía permiso y esto decía «bien» cada noche). Por atleta, su resultado
+ * y cuántas nuevas, sin textos de la API de fuera ni datos de la actividad.
  *
  * Fino a propósito: valida el borde y delega.
  */
 import { NextResponse } from "next/server";
 
 import { coachApiKey } from "@/lib/intervals/credentials";
-import { resolvedorSinSesion } from "@/lib/intervals/token-sin-sesion";
+import { lineaDelResumen, resumenDeLaPasada } from "@/lib/intervals/resultado-de-la-traida";
+import { permisoSinSesion } from "@/lib/intervals/token-sin-sesion";
 import { pasadaDelCron, secretoValido } from "@/lib/intervals/traida-automatica";
 import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
 
@@ -44,12 +50,23 @@ export async function GET(request: Request): Promise<Response> {
     secreto,
     // La clave, solo para emparejar; a cada atleta, con SU token.
     credential: respaldo,
-    credencialDe: resolvedorSinSesion(supabase, "icu_traida_token", secreto, respaldo),
+    permisoDe: permisoSinSesion(supabase, "icu_traida_token", secreto, respaldo),
   });
   if (!r.ok) {
     // «Ocupado» no es un fallo: otra pasada sigue en marcha.
     return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje }, { status: r.motivo === "ocupado" ? 200 : 500 });
   }
-  const fallidos = r.atletas.filter((a) => !a.ok).length;
-  return NextResponse.json({ ok: true, emparejados: r.emparejados, atletas: r.atletas.length, fallidos, detalle: r.atletas });
+  const resumen = resumenDeLaPasada(r.atletas);
+  const linea = `[cron.intervals] ${lineaDelResumen(resumen)}`;
+  if (resumen.estado === "bien") console.log(linea);
+  else console.error(linea);
+  return NextResponse.json(
+    {
+      ok: resumen.estado === "bien",
+      ...resumen,
+      emparejados: r.emparejados,
+      detalle: r.atletas.map((a) => ({ athleteId: a.athleteId, resultado: a.resultado, nuevas: a.ok ? a.nuevas : 0 })),
+    },
+    { status: resumen.estado === "fallida" ? 500 : 200 },
+  );
 }

@@ -15,6 +15,10 @@
  * → respaldo): así el despliegue no rompe la traída que ya funciona. Aplicada,
  * un atleta sin token no se trae ni se le manda nada sin sesión.
  *
+ * El cron necesita además saber POR QUÉ no hay credencial: no es lo mismo que el
+ * atleta no haya dado su permiso (se avisa al entrenador) que un fallo al leerlo
+ * (se reintenta). Para eso, `permisoSinSesion`.
+ *
  * Puro salvo la llamada al puerto `rpc`; nunca lanza.
  */
 
@@ -70,16 +74,43 @@ export function credencialDelAtleta(t: TokenSinSesion, respaldo: IcuCredential |
 /** Una credencial por atleta, sin sesión: el resolvedor que reciben los crons y el webhook. */
 export type CredencialPorAtleta = (athleteId: string) => Promise<IcuCredential | null>;
 
+/** Lo que el cron sabe del permiso de un atleta antes de hablar con intervals.icu. */
+export type PermisoDelAtleta =
+  | { estado: "ok"; credential: IcuCredential }
+  /** No nos ha dado permiso: no se le trae nada hasta que conecte su cuenta. */
+  | { estado: "sin_permiso" }
+  /** No se ha podido leer: no dice nada del atleta. */
+  | { estado: "error" };
+
+export type PermisoPorAtleta = (athleteId: string) => Promise<PermisoDelAtleta>;
+
+export function permisoSinSesion(
+  supabase: ConRpc,
+  funcion: FuncionDelToken,
+  secreto: string,
+  respaldo: IcuCredential | null,
+): PermisoPorAtleta {
+  return async (athleteId) => {
+    const t = await tokenSinSesion(supabase, funcion, secreto, athleteId);
+    if (t.estado === "error") {
+      console.error(`[icu.token] ${funcion}`, athleteId, t.mensaje);
+      return { estado: "error" };
+    }
+    if (t.estado === "sin_migracion") console.warn(`[icu.token] falta ${funcion} (migración 20261222100000): se usa la clave del entrenador`);
+    const credential = credencialDelAtleta(t, respaldo);
+    return credential ? { estado: "ok", credential } : { estado: "sin_permiso" };
+  };
+}
+
 export function resolvedorSinSesion(
   supabase: ConRpc,
   funcion: FuncionDelToken,
   secreto: string,
   respaldo: IcuCredential | null,
 ): CredencialPorAtleta {
+  const permisoDe = permisoSinSesion(supabase, funcion, secreto, respaldo);
   return async (athleteId) => {
-    const t = await tokenSinSesion(supabase, funcion, secreto, athleteId);
-    if (t.estado === "error") console.error(`[icu.token] ${funcion}`, athleteId, t.mensaje);
-    if (t.estado === "sin_migracion") console.warn(`[icu.token] falta ${funcion} (migración 20261222100000): se usa la clave del entrenador`);
-    return credencialDelAtleta(t, respaldo);
+    const p = await permisoDe(athleteId);
+    return p.estado === "ok" ? p.credential : null;
   };
 }
