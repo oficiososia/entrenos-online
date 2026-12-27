@@ -100,7 +100,7 @@ const ficha = (last_name: string): FichaParaCompletar => ({
   pool_length_m: null,
   intervals_icu_athlete_id: null,
   equipment_profile: null,
-  coach_notes: null,
+  athlete_coach_notes: null,
 });
 
 const HOY = "2026-10-24";

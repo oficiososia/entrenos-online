@@ -41,6 +41,7 @@ import {
   type InjurySeverity,
   type InjurySide,
 } from "@/lib/athletes/injuries";
+import { guardarNotasPrivadas } from "@/lib/athletes/notas-privadas";
 import { buildPhysiologyMirror, type ThresholdDisciplineCode } from "@/lib/athletes/threshold-sync";
 import { fijarExcepcion, moverAtletas } from "@/lib/grupos/grupos-escritura";
 import type { CampoDeExcepcion } from "@/lib/grupos/grupos";
@@ -351,7 +352,6 @@ export function planDeAtleta(a: AtletaDemo, coachId: string, cat: Catalogos, hoy
     gender: a.gender,
     menstrual_cycle_tracking: false,
     intervals_icu_athlete_id: null,
-    coach_notes: a.coach_notes ?? null,
     is_test: true,
     // Sin login: nunca `user_id`.
     user_id: null,
@@ -451,6 +451,11 @@ export async function crearAtletaDePrueba(sb: Sb, p: PlanAtleta, grupoId: string
       p.niveles.map((n) => ({ athlete_id: id, discipline_id: n.discipline_id, level_id: n.level_id, years_experience: n.years_experience })),
     );
     if (nErr) throw new Error(`niveles: ${nErr.message}`);
+
+    if (p.demo.coach_notes) {
+      const { error: notasErr } = await guardarNotasPrivadas(sb, id, p.demo.coach_notes);
+      if (notasErr) throw new Error(`notas: ${notasErr.message}`);
+    }
 
     const ahora = new Date().toISOString();
     const { error: uErr } = await sb.from("athlete_thresholds").upsert(

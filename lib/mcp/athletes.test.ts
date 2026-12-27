@@ -258,7 +258,7 @@ describe("getAthleteContext", () => {
     performance_limiter_bike: null,
     performance_limiter_run: null,
     recovery_cycle_weeks: 4,
-    coach_notes: null,
+    athlete_coach_notes: { notes: "Prefiere madrugar." },
   };
 
   it("busca por (id, coach_id): el atleta de otro coach es no_encontrado", async () => {
@@ -297,6 +297,7 @@ describe("getAthleteContext", () => {
     // La ficha sigue completa: el fail-soft no puede vaciar el resto.
     expect(res.dias_disponibles).toEqual([1, 3, 5, 6]);
     expect(res.limitadores.natacion).toBe("economy");
+    expect(res.notas_coach).toBe("Prefiere madrugar.");
   });
 
   it("con la tabla presente, mapea las lesiones vigentes", async () => {

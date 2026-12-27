@@ -22,7 +22,7 @@ function fichaImportada(cambios: Partial<FichaParaCompletar> = {}): FichaParaCom
     pool_length_m: null,
     intervals_icu_athlete_id: null,
     equipment_profile: null,
-    coach_notes: null,
+    athlete_coach_notes: null,
     ...cambios,
   };
 }
@@ -76,7 +76,7 @@ describe("completar una ficha que ya existe", () => {
   });
 
   it("el material se suma sin pisar y las notas van debajo de las suyas", () => {
-    const ficha = fichaImportada({ equipment_profile: { rodillo: false, pool_days: [2] }, coach_notes: "Viene de TP." });
+    const ficha = fichaImportada({ equipment_profile: { rodillo: false, pool_days: [2] }, athlete_coach_notes: { notes: "Viene de TP." } });
     const c = cuestionarioDePrueba({ material: ["rodillo", "potenciometro"], pool_days: [1, 4], marcas: "10K 42:10" });
     const cambios = cambiosAlCompletar(c, ficha, {}, HOY);
     expect(cambios.equipamiento).toEqual({ rodillo: false, pool_days: [2], potenciometro: true });

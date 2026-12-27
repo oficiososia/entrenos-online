@@ -11,7 +11,7 @@
  *   · `anos`          → `athlete_discipline_levels.years_experience`, que
  *                       cuelga de la fila de nivel: solo de las disciplinas a
  *                       las que el entrenador le pone nivel al crear.
- *   · `notas`         → `saveCoachNotes` (`athletes.coach_notes`): lo que no
+ *   · `notas`         → `saveCoachNotes` (`athlete_coach_notes`): lo que no
  *                       tiene columna (marcas, reloj, plataformas, tutor, notas
  *                       de salud y material) y los años sin nivel.
  *

@@ -100,7 +100,7 @@ export class BdFalsa {
     "athlete_goal_events",
   ]);
   private readonly porDefecto: Record<string, (fila: Fila) => Fila> = {
-    athletes: () => ({ user_id: null, photo_path: null, coach_notes: null }),
+    athletes: () => ({ user_id: null, photo_path: null }),
     athlete_groups: () => ({ created_at: AHORA, updated_at: AHORA }),
     tp_importaciones: () => ({
       deshecha_at: null,

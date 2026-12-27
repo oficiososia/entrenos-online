@@ -10,6 +10,7 @@ import "server-only";
 
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { notasPrivadasDe, type ConNotasPrivadas } from "@/lib/athletes/notas-privadas";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { firmarFotosDeAtletas, getAthletePhotoUrl } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -81,13 +82,12 @@ interface AthleteRawLevel {
   level_id: number;
 }
 
-interface RawAthleteWithLevels {
+interface RawAthleteWithLevels extends ConNotasPrivadas {
   id: string;
   first_name: string;
   last_name: string;
   email: string | null;
   birthdate: string | null;
-  coach_notes: string | null;
   is_active: boolean;
   created_at: string;
   available_days: number[] | null;
@@ -434,7 +434,7 @@ export const fetchAthleteById = cache(async function fetchAthleteById(
       .from("athletes")
       .select(
         `
-        id, first_name, last_name, email, birthdate, coach_notes,
+        id, first_name, last_name, email, birthdate,
         is_active, created_at,
         available_days, weekly_hours_target,
         recovery_cycle_weeks,
@@ -445,7 +445,8 @@ export const fetchAthleteById = cache(async function fetchAthleteById(
         gender, menstrual_cycle_tracking,
         intervals_icu_athlete_id,
         photo_path,
-        athlete_discipline_levels (discipline_id, level_id)
+        athlete_discipline_levels (discipline_id, level_id),
+        athlete_coach_notes (notes)
       `,
       )
       .eq("id", id)
@@ -475,7 +476,7 @@ export const fetchAthleteById = cache(async function fetchAthleteById(
     last_name: row.last_name,
     email: row.email,
     birthdate: row.birthdate,
-    coach_notes: row.coach_notes,
+    coach_notes: notasPrivadasDe(row),
     is_active: row.is_active,
     created_at: row.created_at,
     levels,

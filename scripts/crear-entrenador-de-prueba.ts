@@ -1210,6 +1210,15 @@ async function comprobarRlsAtletas(adm: Sb, coachUid: string, creds: Array<{ a: 
     if ((lesDirecta ?? []).length) mal(`lee athlete_injuries directamente (${(lesDirecta ?? []).length} filas, con notes)`);
     else bien("athlete_injuries directa: nada (las notas no salen)");
 
+    // Las notas privadas: ni en su tabla ni en la fila que sí lee.
+    const { data: notas, error: eNotas } = await sb.from("athlete_coach_notes").select("athlete_id");
+    if (eNotas) mal(`leer athlete_coach_notes: ${eNotas.message}`);
+    else if ((notas ?? []).length) mal(`lee ${(notas ?? []).length} nota(s) privada(s) del entrenador`);
+    else bien("athlete_coach_notes: nada");
+    const { data: conNota } = await sb.from("athletes").select("id").not("coach_notes", "is", null);
+    if ((conNota ?? []).length) mal("su fila de athletes lleva todavía la nota del entrenador (coach_notes)");
+    else bien("athletes.coach_notes: vacía");
+
     // Feedback: la RPC sobre lo suyo (con todo null: no cambia nada) y sobre lo ajeno.
     const unaSuya = (was ?? [])[0];
     if (unaSuya) {

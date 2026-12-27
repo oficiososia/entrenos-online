@@ -198,7 +198,7 @@ describe("deshacerImportacion — lo que NO borra, con su motivo", () => {
   it("un atleta con notas del entrenador o con foto: se queda", async () => {
     const bd = baseDeDatos();
     const { importacionId, id } = await aplicada(bd);
-    bd.filas("athletes").find((a) => a.id === id("Marta"))!.coach_notes = "Viene de una lesión de rodilla";
+    (bd.tablas.athlete_coach_notes ??= []).push({ athlete_id: id("Marta"), notes: "Viene de una lesión de rodilla" });
     bd.filas("athletes").find((a) => a.id === id("Pablo"))!.photo_path = "fotos/pablo.jpg";
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);

@@ -84,7 +84,7 @@ function clienteFalso() {
       last_name: "Ruiz",
       email: "ana@example.com",
       birthdate: "1990-01-01",
-      coach_notes: null,
+      athlete_coach_notes: null,
       available_days: [1, 3, 5],
       weekly_hours_target: 8,
       min_weekly_hours: null,

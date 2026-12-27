@@ -65,7 +65,7 @@
  * sí, borrarlo se llevaría trabajo (y la FK en cascada lo borraría en
  * silencio). Se conserva si:
  *   · tiene cuenta (`user_id`: se registró con su email), o
- *   · tiene foto o notas del entrenador (`photo_path`, `coach_notes`), o
+ *   · tiene foto (`photo_path`), o
  *   · tiene filas en CUALQUIERA de las tablas que cuelgan de `athletes`
  *     (`TABLAS_QUE_CUELGAN`), o
  *   · no se ha podido COMPROBAR alguna de ellas (ante la duda, no se borra), o
@@ -120,6 +120,7 @@ type Cliente = SupabaseClient<Database>;
 
 /** Tabla → cómo se dice en el motivo (en el idioma del entrenador). */
 export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
+  athlete_coach_notes: "notas tuyas",
   periodizations: "un plan de entrenamiento",
   athlete_thresholds: "umbrales",
   athlete_physiology: "datos de fisiología",
@@ -374,7 +375,7 @@ export async function deshacerImportacion(
   for (const lote of trozos(atletasCreados, TROZO)) {
     const { data, error } = await supabase
       .from("athletes")
-      .select("id, first_name, last_name, user_id, photo_path, coach_notes")
+      .select("id, first_name, last_name, user_id, photo_path")
       .in("id", lote);
     if (error) {
       return {
@@ -390,7 +391,6 @@ export async function deshacerImportacion(
       borrables.add(a.id);
       if (a.user_id) bloquear(a.id, "ya tiene cuenta (se registró con su email)");
       if (a.photo_path) bloquear(a.id, "tiene foto");
-      if (a.coach_notes && a.coach_notes.trim() !== "") bloquear(a.id, "tiene notas tuyas");
     }
   }
 
