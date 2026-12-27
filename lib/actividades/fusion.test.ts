@@ -137,6 +137,17 @@ describe("intervals.icu: cada fila es una actividad", () => {
     expect(a.manual_pair).toBe(true);
   });
 
+  it("descasada A MANO (`manual_pair` sin sesión): sigue diciéndolo, o se volvería a casar sola", () => {
+    const suelta = fusionar({ intervals: icu({ matched_assignment_id: null, manual_pair: true }) });
+    expect(suelta.matched_assignment_id).toBeNull();
+    expect(suelta.manual_pair).toBe(true);
+    // También con la misma sesión traída por TrainingPeaks al lado.
+    expect(fusionar({ intervals: icu({ manual_pair: true }), tp: tp() }).manual_pair).toBe(true);
+    // Y la que nadie ha tocado, o la que solo trae TrainingPeaks, no.
+    expect(fusionar({ intervals: icu() }).manual_pair).toBe(false);
+    expect(fusionar({ intervals: null, tp: tp() }).manual_pair).toBe(false);
+  });
+
   it("etiqueta discreta del origen", () => {
     expect(etiquetaOrigen({ fuentes: ["intervals"], origen: "GARMIN_CONNECT" })).toBe("intervals.icu (Garmin)");
     expect(etiquetaOrigen({ fuentes: ["intervals"], origen: "PLATAFORMA_RARA" })).toBe("intervals.icu");

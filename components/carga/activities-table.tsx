@@ -215,7 +215,8 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
                           </span>
                         );
                       })()}
-                      {a.manual_pair && (
+                      {/* Sin sesión, `manual_pair` es «descasada a mano»: ahí no va el sello. */}
+                      {a.manual_pair && a.matched_assignment_id && (
                         <Badge variant="secondary" className="text-[10px]">
                           manual
                         </Badge>

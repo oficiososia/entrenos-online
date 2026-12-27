@@ -92,6 +92,20 @@ export function largosDeVueltas(
   return out;
 }
 
+/**
+ * Los largos de lo guardado en `laps`: los de verdad, si las vueltas vienen de
+ * un .FIT subido a mano y los traen dentro (`lengths`, 27-dic-2026,
+ * `lib/actividades/fit/vueltas-del-fit.ts`); si no, los de `largosDeVueltas`.
+ */
+export function largosDeLasVueltas(
+  vueltas: ReadonlyArray<Record<string, unknown>> | null | undefined,
+  piscina_m: number | null | undefined,
+): Largo[] {
+  const deVerdad = (vueltas ?? []).flatMap((v) => (Array.isArray(v.lengths) ? (v.lengths as Array<Record<string, unknown>>) : []));
+  const largos = largosDeFit(deVerdad, piscina_m);
+  return largos.length > 0 ? largos : largosDeVueltas(vueltas, piscina_m);
+}
+
 /** El SWOLF medio de los largos nadados que lo tienen. */
 export function swolfMedio(largos: readonly Largo[]): number | null {
   const v = largos.filter((l) => !l.descanso && l.swolf != null).map((l) => l.swolf as number);

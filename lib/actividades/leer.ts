@@ -103,13 +103,14 @@ const TP_COMPLETAS = ["comentario_atleta", "comentario_entrenador"];
 /**
  * LA LECTURA DE LA CARGA (`soloCarga`, 14-nov-2026): las columnas que deciden
  * la pareja intervals.icu ↔ TrainingPeaks (`emparejarTp`: día, deporte,
- * duración), el TSS que se elige (`fusionar`) y lo que leen `cargaDiaria` y
- * `aActividadDelDia` (día, deporte, duración, emparejado, a mano). Ni nombres
+ * duración) y la de lo subido a mano con lo importado (`gemelas.ts`, que mira
+ * también el instante: `start_date`), el TSS que se elige (`fusionar`) y lo que
+ * leen `cargaDiaria` y `aActividadDelDia` (día, deporte, duración, emparejado, a mano). Ni nombres
  * ni pulsos ni potencias: el PMC lee año y medio de filas en cada visita. Que
  * funda IGUAL que la lectura entera lo comprueba `leer-carga.test.ts`.
  */
 export const ICU_CARGA = [
-  "id", "athlete_id", "source", "start_date_local", "type",
+  "id", "athlete_id", "source", "start_date", "start_date_local", "type",
   "moving_time_s", "elapsed_time_s", "matched_assignment_id",
 ];
 /** Las de `ICU_CARGA` que añade la migración 20261013100000. */
@@ -421,14 +422,17 @@ export async function ultimaActividadPorAtleta(
  * `actividad: null` = no existe (o no es de quien pregunta: RLS).
  *
  * Si se pide por el id de TrainingPeaks de una fila que tiene gemela de
- * intervals.icu, devuelve la actividad con el id CANÓNICO (el de
- * intervals.icu): quien pinta puede redirigir.
+ * intervals.icu, o por el de una subida a mano que ya está importada, devuelve
+ * la actividad con el id CANÓNICO (el de intervals.icu): quien pinta puede
+ * redirigir.
+ *
+ * `delDia`: todas las leídas para decidirlo (las de su día, ±6 h), fundidas.
  */
 export async function leerActividad(
   supabase: ClienteActividades,
   id: string,
   opciones: { completa?: boolean; detalle?: readonly CampoDetalle[] } = {},
-): Promise<{ ok: true; actividad: Actividad | null } | { ok: false; error: string }> {
+): Promise<{ ok: true; actividad: Actividad | null; delDia?: Actividad[] } | { ok: false; error: string }> {
   const deIntervals = esIdIntervals(id);
   const deTp = esIdTp(id);
   if (!deIntervals && !deTp) return { ok: true, actividad: null };
@@ -475,7 +479,7 @@ export async function leerActividad(
   if (!lectura.ok) return lectura;
 
   const encontrada = lectura.actividades.find((a) =>
-    deTp ? a.trainingpeaks_id === id : a.intervals_id === id,
+    deTp ? a.trainingpeaks_id === id : a.intervals_id === id || a.subida_id === id,
   );
-  return { ok: true, actividad: encontrada ?? null };
+  return { ok: true, actividad: encontrada ?? null, delDia: lectura.actividades };
 }

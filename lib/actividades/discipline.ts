@@ -78,6 +78,7 @@ export function sportLabel(sport: string | null | undefined): string {
     WeightTraining: "Fuerza",
     Workout: "Entreno",
     Yoga: "Yoga",
+    Transition: "Transición",
   };
   return map[sport] ?? sport;
 }
