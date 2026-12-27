@@ -507,15 +507,15 @@ describe("Security: input validation", () => {
     expect(db.athletes[0].weekly_hours_target).toBe(8)
   })
 
-  it("coach_notes con payload masivo 50KB → 400 (max 2000 chars)", async () => {
+  it("coach_notes no se guarda por aquí ni siquiera el coach (dejaría rastro en el historial)", async () => {
     const db = multiCoachDb()
-    const huge = "A".repeat(50_000)
     const result = await upsertAthleteField(
-      { athleteId: ATHLETE_1_ID, field: "coach_notes", value: huge },
+      { athleteId: ATHLETE_1_ID, field: "coach_notes", value: "nota" },
       { client: makeClient(db), userId: COACH_1 },
     )
     expect(result.ok).toBe(false)
     expect(db.athletes[0].coach_notes).toBe("secreto-1")
+    expect(db.athlete_field_history).toHaveLength(0)
   })
 })
 

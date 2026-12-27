@@ -99,7 +99,6 @@ async function resolveDeps(deps: ActionDeps): Promise<{
  *  - horas semanales: 0-100 (sane)
  *  - recovery_cycle_weeks: 2-8 (rango realista periodización)
  *  - available_days: array de 1-7 (lunes-domingo ISO)
- *  - notas: max 2000 chars (~400 palabras)
  *  - birthdate: YYYY-MM-DD (parseable como ISO date)
  */
 const FieldValueSchemas = {
@@ -115,7 +114,6 @@ const FieldValueSchemas = {
   available_days: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
   birthdate: birthdateSchema.nullable(),
   // Coach-only
-  coach_notes: z.string().max(2000).nullable(),
   /**
    * Material y entorno (ficha deportiva, spec §2.3). JSONB opaco: aquí solo se
    * valida que sea un OBJETO plano y acotado; el esquema de claves lo impone
@@ -214,7 +212,7 @@ const FetchHistoryInput = z.object({
  * devolvía el `old_value`. Resultado: toast verde, cambio descartado, historial
  * afirmando que ocurrió, y el motor de periodización planificando con las horas
  * y los días viejos. Una policy amplia habría dejado al atleta escribir
- * `coach_id` o `coach_notes`; la RPC ya tenía la lista blanca y solo le faltaba
+ * `coach_id`; la RPC ya tenía la lista blanca y solo le faltaba
  * poder ejecutar el UPDATE y comprobar quién llama.
  *
  * Y la guarda que generaliza: si el UPDATE no toca ninguna fila, la función
@@ -463,8 +461,13 @@ export async function fetchAthleteWithFieldOrigins(
     }
   }
 
+  // Lo lee también el propio atleta (/perfil): la columna retirada de las notas
+  // del entrenador no sale por aquí (viven en `athlete_coach_notes`).
+  const athlete: Record<string, unknown> = { ...athleteRow }
+  delete athlete.coach_notes
+
   return {
-    athlete: athleteRow as Record<string, unknown>,
+    athlete,
     field_origins: fieldOrigins,
   }
 }

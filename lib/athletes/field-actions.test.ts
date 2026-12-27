@@ -347,12 +347,11 @@ describe("upsertAthleteField", () => {
   it("athlete intenta actualizar coach_only field → error 403", async () => {
     const db = baseDb()
     const result = await upsertAthleteField(
-      { athleteId: ATHLETE_ID, field: "coach_notes", value: "hack" },
+      { athleteId: ATHLETE_ID, field: "equipment_profile", value: { rodillo: true } },
       { client: makeClient(db), userId: ATHLETE_USER_ID },
     )
     expect(result.ok).toBe(false)
     // No se modificó nada.
-    expect(db.athletes[0].coach_notes).toBe("n/a")
     expect(db.athlete_field_history).toHaveLength(0)
   })
 
@@ -521,17 +520,6 @@ describe("upsertAthleteField — validación por campo", () => {
       { client: makeClient(db), userId: COACH_ID },
     )
     expect(result.ok).toBe(true)
-  })
-
-  it("coach_notes con >2000 chars → 400", async () => {
-    const db = baseDb()
-    const big = "x".repeat(2001)
-    const result = await upsertAthleteField(
-      { athleteId: ATHLETE_ID, field: "coach_notes", value: big },
-      { client: makeClient(db), userId: COACH_ID },
-    )
-    expect(result.ok).toBe(false)
-    expect(db.athletes[0].coach_notes).toBe("n/a")
   })
 
   it("recovery_cycle_weeks=1 fuera de rango [2,8] → 400", async () => {

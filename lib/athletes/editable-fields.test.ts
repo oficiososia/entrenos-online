@@ -47,16 +47,10 @@ describe("ATHLETE_EDITABLE_FIELDS", () => {
 })
 
 describe("ATHLETE_COACH_ONLY_FIELDS", () => {
-  it("incluye los campos sensibles (notas del coach + material de la ficha)", () => {
-    expect(ATHLETE_COACH_ONLY_FIELDS).toEqual(
-      expect.arrayContaining([
-        "coach_notes",
-        // Ficha deportiva (spec §2.3): el material decide dónde cae el nado,
-        // así que manda el entrenador — el atleta no lo edita.
-        "equipment_profile",
-      ]),
-    )
-    expect(ATHLETE_COACH_ONLY_FIELDS).toHaveLength(2)
+  it("solo el material: las notas privadas no pasan por el historial, que el atleta lee", () => {
+    // Ficha deportiva (spec §2.3): el material decide dónde cae el nado,
+    // así que manda el entrenador — el atleta no lo edita.
+    expect(ATHLETE_COACH_ONLY_FIELDS).toEqual(["equipment_profile"])
   })
 
   it("no contiene duplicados", () => {
