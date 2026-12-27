@@ -2,11 +2,13 @@
 
 /**
  * Ajustes › Integraciones: el alta de Nexo en intervals.icu (de la APP, no de
- * un atleta). Sin ella ningún atleta puede conectar su cuenta.
+ * un atleta). Sin ella ningún atleta puede conectar su cuenta. SOLO la ve quien
+ * administra Nexo: `app/(app)/settings/page.tsx` lo comprueba en el servidor y a
+ * los demás entrenadores les pinta `ConexionDeTusAtletas`.
  *
  * El alta se pide en el formulario de intervals.icu y vale cuando la aprueban.
  * Aquí van el enlace y los datos que piden, para copiarlos; rellenarlo y
- * enviarlo lo hace el entrenador, con su cuenta de allí. Hasta el 27-dic-2026
+ * enviarlo lo hace esa persona, con su cuenta de allí. Hasta el 27-dic-2026
  * esta tarjeta mandaba a pedirla por correo, que ya no es el camino.
  */
 
@@ -82,7 +84,7 @@ export function IntegracionesCard({
             <>
               <p className="m-0 text-[13px] leading-snug text-muted-foreground">
                 Se pide en la web de intervals.icu, con tu cuenta de allí y los datos de abajo. Cuando lo aprueben te darán un identificador y un
-                secreto: pásaselos a quien administra Nexo, que tiene que activarlos.
+                secreto: el identificador va en las dos apps; el secreto, solo en la del atleta.
               </p>
               <Button className="min-h-11 self-start" render={<a href={altaUrl} target="_blank" rel="noopener noreferrer" />}>
                 <ExternalLink aria-hidden="true" />

@@ -177,11 +177,12 @@ export interface AvisoDeImportacion {
 }
 
 /** Qué se le dice de cada grupo. En plural si son varios. */
-function textoDe(clave: LineaDelAviso["clave"], varios: boolean, desde: string | null): string {
+function textoDe(clave: LineaDelAviso["clave"], varios: boolean, desde: string | null, administraNexo: boolean): string {
   const dia = desde ? formatShortDate(desde) : null;
   switch (clave) {
     case "registro":
-      return `aún no ${varios ? "pueden" : "puede"} conectar intervals.icu, falta registrar Nexo allí. Mientras tanto, ${varios ? "pueden subir sus .FIT" : "puede subir su .FIT"} desde su app: Actividades → Subir actividad.`;
+      // Registrar Nexo es cosa de quien la administra; a los demás entrenadores, lo que sí pueden hacer.
+      return `aún no ${varios ? "pueden" : "puede"} conectar intervals.icu${administraNexo ? ", falta registrar Nexo allí" : ""}. Mientras tanto, ${varios ? "pueden subir sus .FIT" : "puede subir su .FIT"} desde su app: Actividades → Subir actividad.`;
     case "sin_permiso":
       return `${varios ? "tienen" : "tiene"} que dar permiso. En su app: Integraciones → «Conectar intervals.icu».`;
     case "rechazado":
@@ -200,9 +201,14 @@ const INICIAL: Record<LineaDelAviso["clave"], string> = { registro: "g", sin_per
 /**
  * UN aviso para todos sus atletas, o `null` si no hay nada que decir.
  * `registroHecho`: ¿está Nexo dada de alta en intervals.icu? Si no, no se le
- * pide a nadie que pulse un botón que no existe.
+ * pide a nadie que pulse un botón que no existe. `administraNexo`: solo al super
+ * admin se le dice que falta ese registro.
  */
-export function avisoDeImportacion(estados: readonly EstadoDelAtleta[], registroHecho: boolean): AvisoDeImportacion | null {
+export function avisoDeImportacion(
+  estados: readonly EstadoDelAtleta[],
+  registroHecho: boolean,
+  administraNexo = false,
+): AvisoDeImportacion | null {
   const malos = estados.filter((e) => AVISAN.has(e.situacion));
   if (malos.length === 0) return null;
 
@@ -214,7 +220,7 @@ export function avisoDeImportacion(estados: readonly EstadoDelAtleta[], registro
     const suyos = malos.filter((e) => grupoDe(e) === clave);
     if (suyos.length === 0) continue;
     const desde = suyos.reduce<string | null>((m, e) => (e.desde && (!m || e.desde < m) ? e.desde : m), null);
-    lineas.push({ clave, nombres: listaDeNombres(suyos.map((e) => e.nombre)), texto: textoDe(clave, suyos.length > 1, desde) });
+    lineas.push({ clave, nombres: listaDeNombres(suyos.map((e) => e.nombre)), texto: textoDe(clave, suyos.length > 1, desde, administraNexo) });
   }
 
   return {

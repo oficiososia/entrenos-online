@@ -112,6 +112,21 @@ export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
 });
 
 /**
+ * ¿Es quien administra Nexo? Lo decide la base (`fn_es_super_admin`, tabla
+ * `super_admins`, migración 20261220100000), no el rol de `profiles`. Si no se
+ * puede saber, NO: lo que depende de esto se esconde.
+ */
+export const esSuperAdmin = cache(async (): Promise<boolean> => {
+  if (!(await getCurrentUser())) return false;
+  const { data, error } = await (await createClient()).rpc("fn_es_super_admin" as never);
+  if (error) {
+    console.error("[esSuperAdmin]", error.message);
+    return false;
+  }
+  return (data as unknown) === true;
+});
+
+/**
  * Ensures there is an authenticated user; otherwise redirects to `/login`.
  */
 export async function requireUser(): Promise<User> {

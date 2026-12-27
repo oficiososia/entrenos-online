@@ -152,9 +152,17 @@ describe("avisoDeImportacion: uno para todos", () => {
     const [linea] = avisoDeImportacion(cuatro, false)!.lineas;
     expect(linea!.clave).toBe("registro");
     expect(linea!.texto).toBe(
-      "aún no pueden conectar intervals.icu, falta registrar Nexo allí. Mientras tanto, pueden subir sus .FIT desde su app: Actividades → Subir actividad.",
+      "aún no pueden conectar intervals.icu. Mientras tanto, pueden subir sus .FIT desde su app: Actividades → Subir actividad.",
     );
     expect(linea!.texto).not.toContain("«Conectar");
+  });
+
+  it("que falta registrar Nexo solo se le dice a quien la administra", () => {
+    const texto = (administra: boolean) => avisoDeImportacion([cuatro[0]!], false, administra)!.lineas[0]!.texto;
+    expect(texto(true)).toMatch(/^aún no puede conectar intervals\.icu, falta registrar Nexo allí\. Mientras tanto, puede subir su \.FIT/);
+    expect(texto(false)).not.toContain("registrar");
+    // Con el registro hecho, los dos leen lo mismo.
+    expect(avisoDeImportacion(cuatro, true, true)).toEqual(avisoDeImportacion(cuatro, true, false));
   });
 
   it("varios motivos: una línea por motivo, en singular o plural", () => {

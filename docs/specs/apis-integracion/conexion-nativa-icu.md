@@ -189,7 +189,7 @@ un desenlace nuevo y no lo traduce).
 1. **El alta de la app en intervals.icu — bloqueante y humano.** Se
    pide en `https://intervals.icu/oauth/apply`, con sesión iniciada allí, y vale
    cuando la aprueban (corregido el 27-dic-2026: antes se pedía por correo). Los
-   datos para rellenarlo están en *Ajustes → Integraciones*. Con ella, las claves
+   datos para rellenarlo están en *Ajustes → Integraciones* (solo los ve el super admin). Con ella, las claves
    van al entorno **de las dos apps y no a la misma**: las dos en la del atleta
    (es la que cambia el código por el token, así que el secreto vive solo ahí) y
    únicamente el `CLIENT_ID` en la del entrenador, que lo usa para saber que el

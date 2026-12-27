@@ -42,7 +42,7 @@ export function AvisoDeImportacion({ aviso }: { aviso: Datos }) {
         </>
       }
     >
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      <ul className="m-0 mt-1 flex list-none flex-col gap-1.5 p-0">
         {aviso.lineas.map((l) => (
           <li key={l.clave}>
             <span className="font-medium text-foreground">{l.nombres}:</span> {l.texto}

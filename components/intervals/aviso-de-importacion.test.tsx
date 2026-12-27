@@ -10,6 +10,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error } }));
 
 import { avisoDeImportacion, type EstadoDelAtleta } from "@/lib/intervals/estado-de-la-traida";
 import { AvisoDeImportacion } from "./aviso-de-importacion";
+import { ConexionDeTusAtletas } from "./conexion-de-tus-atletas";
 import { EstadoDeLaImportacion } from "./estado-de-la-importacion";
 import { IntegracionesCard } from "./integraciones-card";
 
@@ -86,5 +87,15 @@ describe("IntegracionesCard", () => {
     expect(screen.getByText("Registrada")).toBeTruthy();
     expect(screen.queryByText("Pedir el registro")).toBeNull();
     expect(screen.queryByText("https://x/callback")).toBeNull();
+  });
+});
+
+describe("ConexionDeTusAtletas", () => {
+  it("al entrenador que no administra Nexo: qué hacer, sin hablar del registro", () => {
+    const { container, rerender } = render(<ConexionDeTusAtletas disponible={false} />);
+    expect(container.textContent).toMatch(/Aún no está disponible\. Mientras tanto, tus atletas pueden subir sus \.FIT/);
+    expect(container.textContent).not.toMatch(/registr|@|vercel/i);
+    rerender(<ConexionDeTusAtletas disponible />);
+    expect(container.textContent).toMatch(/«Conectar intervals\.icu»/);
   });
 });

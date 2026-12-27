@@ -12,8 +12,8 @@ import "server-only";
  * `/authorize` ni `/callback`: viven en la app del atleta, junto a los de
  * Strava, que siguen exactamente el mismo camino.
  *
- * Lo que sí es de esta app: enseñarle al entrenador el estado del trámite y
- * los datos que le van a pedir. El alta se pide en el formulario de
+ * Lo que sí es de esta app: enseñarle a quien administra Nexo (super admin) el
+ * estado del trámite y los datos que le van a pedir. El alta se pide en el formulario de
  * intervals.icu (`ICU_ALTA_URL`, con sesión iniciada allí) y vale cuando la
  * APRUEBAN: hasta entonces no puede conectar nadie. Hasta el 27-dic-2026 esto
  * decía que se pedía por correo a su autor; ya no es así.
@@ -60,12 +60,11 @@ export function politicaPrivacidadUrl(): string {
 }
 
 /**
- * La web del PRODUCTO, la «Website URL» de las altas (intervals.icu, Garmin):
- * la página de Entrenos en la web de OficiosOsIA, donde un revisor ve qué es,
- * quién lo opera y qué conexiones autoriza el atleta (24-oct-2026). No es la
- * app del atleta: esa pide sesión.
+ * La web del PRODUCTO, la «Website URL» de las altas: la app del atleta, que es
+ * la que abre quien conecta su cuenta. Hasta el 27-dic-2026 era la página de
+ * Entrenos en la web de OficiosOsIA, cuyo dominio ya no existe (404).
  */
-export const WEB_DEL_PRODUCTO_URL = "https://oficios-os-ia.vercel.app/entrenos";
+export const WEB_DEL_PRODUCTO_URL = "https://nexo-atleta.vercel.app";
 
 /**
  * Correo de contacto de las altas y de los datos. Es el mismo que

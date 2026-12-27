@@ -20,7 +20,7 @@ import { cookies } from "next/headers";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { getCurrentUser } from "@/lib/auth";
+import { esSuperAdmin, getCurrentUser } from "@/lib/auth";
 import {
   avisoDeImportacion,
   COOKIE_AVISO_OCULTO,
@@ -236,8 +236,9 @@ export const leerImportacionDeMisAtletas = cache(async (): Promise<ImportacionDe
 export const leerAvisoDeImportacion = cache(async (): Promise<AvisoDeImportacion | null> => {
   const user = await getCurrentUser();
   if (!user) return null;
-  const lectura = await leerImportacionDeMisAtletas();
+  // Quién administra Nexo solo cambia el texto mientras falta el registro.
+  const [lectura, administra] = await Promise.all([leerImportacionDeMisAtletas(), altaOauthHecha() ? false : esSuperAdmin()]);
   if (!lectura) return null;
-  const aviso = avisoDeImportacion(lectura.estados, lectura.registroHecho);
+  const aviso = avisoDeImportacion(lectura.estados, lectura.registroHecho, administra);
   return aviso ? sinLoOculto(aviso, (await cookies()).get(COOKIE_AVISO_OCULTO)?.value, user.id) : null;
 });

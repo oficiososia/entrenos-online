@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
+import { esSuperAdmin, getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import {
   Tabs,
   TabsContent,
@@ -14,6 +14,7 @@ import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
 import { FuncionesEnReservaCard } from "@/components/settings/funciones-en-reserva-card";
+import { ConexionDeTusAtletas } from "@/components/intervals/conexion-de-tus-atletas";
 import { EstadoDeLaImportacion } from "@/components/intervals/estado-de-la-importacion";
 import { IntegracionesCard } from "@/components/intervals/integraciones-card";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
@@ -53,13 +54,15 @@ interface SettingsPageProps {
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const user = await requireCoachPage();
-  const [profile, funcionesEnReserva, encargo, importacion] = await Promise.all([
+  const [profile, funcionesEnReserva, encargo, importacion, administraNexo] = await Promise.all([
     getCurrentProfile(),
     leerFuncionesEnReserva(),
     createClient().then((c) => leerEstadoDelEncargo(c, user.id)),
     leerImportacionDeMisAtletas(),
+    esSuperAdmin(),
   ]);
   const { tab } = await searchParams;
+  const registroHecho = importacion?.registroHecho ?? altaOauthHecha();
   const defaultTab = tab && VALID_TABS.includes(tab) ? tab : "profile";
 
   const initialDisplayName =
@@ -107,19 +110,25 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
         <TabsContent value="integraciones" className="mt-4 flex flex-col gap-8">
           <EstadoDeLaImportacion importacion={importacion} hoy={hoyEnMadrid()} />
-          <IntegracionesCard
-            altaHecha={importacion?.registroHecho ?? altaOauthHecha()}
-            altaUrl={ICU_ALTA_URL}
-            redirectUri={icuRedirectUri()}
-            permisos={ICU_OAUTH_SCOPES.join(", ")}
-            // La web que ve intervals.icu es la del ATLETA, que es la que
-            // está desplegada y la que va a abrir su equipo.
-            websiteUrl={WEB_DEL_PRODUCTO_URL}
-            contacto={CONTACTO_ALTAS}
-            logoUrl={logoUrl()}
-            politicaUrl={politicaPrivacidadUrl()}
-            terminosUrl={terminosUrl()}
-          />
+          {/* El registro de Nexo y sus datos son de quien la administra: a los
+              demás ni se les mandan (se decide aquí, en el servidor). */}
+          {administraNexo ? (
+            <IntegracionesCard
+              altaHecha={registroHecho}
+              altaUrl={ICU_ALTA_URL}
+              redirectUri={icuRedirectUri()}
+              permisos={ICU_OAUTH_SCOPES.join(", ")}
+              // La web que ve intervals.icu es la del ATLETA, que es la que
+              // está desplegada y la que va a abrir su equipo.
+              websiteUrl={WEB_DEL_PRODUCTO_URL}
+              contacto={CONTACTO_ALTAS}
+              logoUrl={logoUrl()}
+              politicaUrl={politicaPrivacidadUrl()}
+              terminosUrl={terminosUrl()}
+            />
+          ) : (
+            <ConexionDeTusAtletas disponible={registroHecho} />
+          )}
         </TabsContent>
 
         <TabsContent value="reserva" className="mt-4">
