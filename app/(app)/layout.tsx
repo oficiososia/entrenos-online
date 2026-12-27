@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { AppShell } from "@/components/layout/app-shell";
+import { leerAvisoDeImportacion } from "@/lib/intervals/estado-de-la-traida-queries";
 import { leerPendientes } from "@/lib/preparacion-carrera/motor/queries";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -56,7 +57,12 @@ export default async function AppLayout({
   );
   // El contador de «Competiciones» (D10): lo que espera al entrenador. Sin la
   // migración del motor o si falla la lectura, sin número (nunca rompe la app).
-  const pendientes = await leerPendientes(await createClient()).catch(() => null);
+  // El de «Ajustes»: los atletas de los que no entran actividades (el mismo
+  // aviso de Inicio, y se va con él si lo oculta).
+  const [pendientes, importacion] = await Promise.all([
+    createClient().then(leerPendientes).catch(() => null),
+    leerAvisoDeImportacion().catch(() => null),
+  ]);
 
   return (
     <div className="flex min-h-svh">
@@ -72,7 +78,10 @@ export default async function AppLayout({
         email={email}
         role={profile?.role}
         estadoLateral={estadoLateral}
-        contadores={pendientes ? { "/competiciones": pendientes } : {}}
+        contadores={{
+          ...(pendientes ? { "/competiciones": pendientes } : {}),
+          ...(importacion ? { "/settings": importacion.atletas } : {}),
+        }}
       >
         {children}
       </AppShell>

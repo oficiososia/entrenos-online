@@ -14,18 +14,22 @@ import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
 import { FuncionesEnReservaCard } from "@/components/settings/funciones-en-reserva-card";
+import { EstadoDeLaImportacion } from "@/components/intervals/estado-de-la-importacion";
 import { IntegracionesCard } from "@/components/intervals/integraciones-card";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import {
   altaOauthHecha,
   CONTACTO_ALTAS,
-  ICU_COACH_ID,
+  ICU_ALTA_URL,
+  ICU_OAUTH_SCOPES,
   icuRedirectUri,
   logoUrl,
   politicaPrivacidadUrl,
+  terminosUrl,
   WEB_DEL_PRODUCTO_URL,
 } from "@/lib/intervals/oauth";
-import { coachApiKey } from "@/lib/intervals/credentials";
+import { leerImportacionDeMisAtletas } from "@/lib/intervals/estado-de-la-traida-queries";
+import { hoyEnMadrid } from "@/lib/periodization/utils";
 import { leerEstadoDelEncargo } from "@/lib/consentimientos/encargo-queries";
 import { createClient } from "@/lib/supabase/server";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
@@ -49,10 +53,11 @@ interface SettingsPageProps {
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const user = await requireCoachPage();
-  const [profile, funcionesEnReserva, encargo] = await Promise.all([
+  const [profile, funcionesEnReserva, encargo, importacion] = await Promise.all([
     getCurrentProfile(),
     leerFuncionesEnReserva(),
     createClient().then((c) => leerEstadoDelEncargo(c, user.id)),
+    leerImportacionDeMisAtletas(),
   ]);
   const { tab } = await searchParams;
   const defaultTab = tab && VALID_TABS.includes(tab) ? tab : "profile";
@@ -100,18 +105,20 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </section>
         </TabsContent>
 
-        <TabsContent value="integraciones" className="mt-4">
+        <TabsContent value="integraciones" className="mt-4 flex flex-col gap-8">
+          <EstadoDeLaImportacion importacion={importacion} hoy={hoyEnMadrid()} />
           <IntegracionesCard
-            coachKeyConfigurada={coachApiKey() !== null}
-            oauthConfigurado={altaOauthHecha()}
+            altaHecha={importacion?.registroHecho ?? altaOauthHecha()}
+            altaUrl={ICU_ALTA_URL}
             redirectUri={icuRedirectUri()}
+            permisos={ICU_OAUTH_SCOPES.join(", ")}
             // La web que ve intervals.icu es la del ATLETA, que es la que
             // está desplegada y la que va a abrir su equipo.
             websiteUrl={WEB_DEL_PRODUCTO_URL}
             contacto={CONTACTO_ALTAS}
             logoUrl={logoUrl()}
             politicaUrl={politicaPrivacidadUrl()}
-            icuCoachId={ICU_COACH_ID}
+            terminosUrl={terminosUrl()}
           />
         </TabsContent>
 

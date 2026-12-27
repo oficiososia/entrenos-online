@@ -159,7 +159,7 @@ Se corta en **un solo sitio, y es de entorno**:
 Sin `CLIENT_ID`, `icuOAuthConfig()` devuelve `null`, y entonces:
 `/api/intervals-icu/authorize` redirige a `/ajustes?icu=sin-alta` y la tarjeta
 del atleta **no enseña el botón de conectar**: cae a los pasos manuales. Es el
-estado normal hasta que intervals.icu conteste al correo, y está capturado en
+estado normal hasta que intervals.icu apruebe el alta, y está capturado en
 `tests/e2e/tmp-alta-icu-desenlace.spec.ts` (repo del atleta) con un test que
 **empezará a fallar el día que lleguen las claves** — a propósito.
 
@@ -186,11 +186,10 @@ un desenlace nuevo y no lo traduce).
 
 ## 7. Lo que falta
 
-1. **El alta de la app en intervals.icu — bloqueante y humano.** No hay
-   formulario: se pide por correo a `david@intervals.icu` con nombre,
-   descripción, web, logo cuadrado ≥128 px, **URL de política de privacidad** y
-   redirect URI. El correo está escrito y sale de *Ajustes → Integraciones*, con
-   los seis datos rellenos; hay que darle a enviar. Cuando conteste, las claves
+1. **El alta de la app en intervals.icu — bloqueante y humano.** Se
+   pide en `https://intervals.icu/oauth/apply`, con sesión iniciada allí, y vale
+   cuando la aprueban (corregido el 27-dic-2026: antes se pedía por correo). Los
+   datos para rellenarlo están en *Ajustes → Integraciones*. Con ella, las claves
    van al entorno **de las dos apps y no a la misma**: las dos en la del atleta
    (es la que cambia el código por el token, así que el secreto vive solo ahí) y
    únicamente el `CLIENT_ID` en la del entrenador, que lo usa para saber que el

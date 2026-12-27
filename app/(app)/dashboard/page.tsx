@@ -18,6 +18,7 @@ import { EmptyLibrary } from "@/components/empty-states/empty-library";
 import { OnboardingBanner } from "@/components/dashboard/onboarding-banner";
 import { RosterSectionClient } from "@/components/dashboard/roster-section-client";
 import { DashboardSectionErrorBanner } from "@/components/dashboard/dashboard-section-error-banner";
+import { AvisoDeImportacion } from "@/components/intervals/aviso-de-importacion";
 import {
   countCoachAthletes,
   countCoachPeriodizations,
@@ -27,6 +28,7 @@ import {
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
+import { leerAvisoDeImportacion } from "@/lib/intervals/estado-de-la-traida-queries";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 
@@ -240,11 +242,15 @@ async function RosterSection({
   let rosterRows: Awaited<ReturnType<typeof fetchCoachRoster>>;
   let totalAny: number;
   let testAthleteCount: number;
+  // «No entran las actividades de…». Con el roster, para que no empuje la tabla
+  // después de pintada. Si falla su lectura, no sale (lo dice Ajustes).
+  let importacion: Awaited<ReturnType<typeof leerAvisoDeImportacion>>;
   try {
-    [rosterRows, totalAny, testAthleteCount] = await Promise.all([
+    [rosterRows, totalAny, testAthleteCount, importacion] = await Promise.all([
       fetchCoachRoster(supabase, userId, { includeTest }),
       countCoachAthletes(supabase, userId, { includeTest: true }),
       countTestAthletes(supabase, userId),
+      leerAvisoDeImportacion(),
     ]);
   } catch (err) {
     // `fetchCoachRoster`/`countCoachAthletes`/`countTestAthletes` ahora
@@ -271,12 +277,15 @@ async function RosterSection({
   );
 
   return (
-    <RosterSectionClient
-      rows={rosterRows}
-      includeTest={includeTest}
-      testAthleteCount={testAthleteCount}
-      unreadByAthlete={Object.fromEntries(unreadByAthlete)}
-    />
+    <>
+      {importacion ? <AvisoDeImportacion aviso={importacion} /> : null}
+      <RosterSectionClient
+        rows={rosterRows}
+        includeTest={includeTest}
+        testAthleteCount={testAthleteCount}
+        unreadByAthlete={Object.fromEntries(unreadByAthlete)}
+      />
+    </>
   );
 }
 

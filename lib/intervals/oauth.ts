@@ -13,14 +13,18 @@ import "server-only";
  * Strava, que siguen exactamente el mismo camino.
  *
  * Lo que sí es de esta app: enseñarle al entrenador el estado del trámite y
- * dejarle el correo del alta escrito. intervals.icu **no tiene formulario**: se
- * pide por correo a su autor con seis datos, y hasta que contesta con el
- * `client_id` y el `client_secret` no hay OAuth para nadie.
+ * los datos que le van a pedir. El alta se pide en el formulario de
+ * intervals.icu (`ICU_ALTA_URL`, con sesión iniciada allí) y vale cuando la
+ * APRUEBAN: hasta entonces no puede conectar nadie. Hasta el 27-dic-2026 esto
+ * decía que se pedía por correo a su autor; ya no es así.
  */
 
 import { ICU_OAUTH_SCOPES, scopeParam } from "@/lib/intervals/auth";
 
 export { ICU_OAUTH_SCOPES, scopeParam };
+
+/** Dónde se pide el alta de una aplicación en intervals.icu. */
+export const ICU_ALTA_URL = "https://intervals.icu/oauth/apply";
 
 /** Ruta de vuelta DENTRO DE LA APP DEL ATLETA. Es la que hay que declarar. */
 export const ICU_CALLBACK_PATH = "/api/intervals-icu/callback";
@@ -30,13 +34,13 @@ export const ICU_CALLBACK_PATH = "/api/intervals-icu/callback";
  *
  * Se configura aparte porque son dos despliegues distintos. El valor por
  * defecto es el de PRODUCCIÓN y no `localhost`: lo que sale de aquí acaba en
- * el correo del alta y en la redirect URI que intervals.icu va a guardar, y un
+ * el alta y en la redirect URI que intervals.icu va a guardar, y un
  * localhost ahí es un dato que no le sirve a nadie de fuera.
  */
 export function athleteAppUrl(): string {
   return (
     process.env.NEXT_PUBLIC_ATHLETE_APP_URL?.replace(/\/$/, "") ||
-    "https://entrenos-atleta.vercel.app"
+    "https://nexo-atleta.vercel.app"
   );
 }
 
@@ -45,21 +49,9 @@ export function icuRedirectUri(): string {
   return `${athleteAppUrl()}${ICU_CALLBACK_PATH}`;
 }
 
-/**
- * Id del entrenador en intervals.icu, que el alta pide.
- *
- * Va como constante y no como consulta porque sacarlo de su API costaría una
- * llamada de red en cada pintado de la pantalla de ajustes para un dato que no
- * cambia. La app es de un solo entrenador (mismo razonamiento que la clave en
- * el entorno, ver `lib/publish/icu-client.ts`); el día que haya varios, esto
- * pasa a una columna suya. Verificado el 21-ago-2026 contra
- * `GET /athlete/0/profile` con su clave.
- */
-export const ICU_COACH_ID = "i664334";
-
 /** El logo cuadrado que piden (≥128 px). Lo sirve la app del atleta. */
 export function logoUrl(): string {
-  return `${athleteAppUrl()}/icon-512.png`;
+  return `${athleteAppUrl()}/icon-nexo-512.png`;
 }
 
 /** La política de privacidad, que también es requisito del alta. */
