@@ -241,7 +241,7 @@ describe("fetchAthleteById", () => {
     email: null,
     birthdate: null,
     notes: null,
-    coach_notes: null,
+    athlete_coach_notes: { notes: "Prefiere madrugar." },
     is_active: true,
     created_at: "2026-01-01T00:00:00Z",
     available_days: null,
@@ -267,6 +267,8 @@ describe("fetchAthleteById", () => {
     const athlete = await fetchAthleteById("a1");
     expect(athlete?.id).toBe("a1");
     expect(athlete?.first_name).toBe("Miguel");
+    // Las notas privadas llegan de su tabla (athlete_coach_notes).
+    expect(athlete?.coach_notes).toBe("Prefiere madrugar.");
   });
 
   it("id inexistente (o RLS): data null SIN error → null (no lanza)", async () => {

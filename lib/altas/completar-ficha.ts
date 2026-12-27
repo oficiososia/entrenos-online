@@ -29,9 +29,10 @@ import {
   type Cuestionario,
 } from "./cuestionario";
 import { planDeCreacion, type PlanDeCreacion } from "./de-alta-a-atleta";
+import { notasPrivadasDe, type ConNotasPrivadas } from "@/lib/athletes/notas-privadas";
 
 /** Lo que se lee de la ficha para compararla. */
-export interface FichaParaCompletar {
+export interface FichaParaCompletar extends ConNotasPrivadas {
   id: string;
   first_name: string;
   last_name: string;
@@ -46,11 +47,10 @@ export interface FichaParaCompletar {
   pool_length_m: number | null;
   intervals_icu_athlete_id: string | null;
   equipment_profile: unknown;
-  coach_notes: string | null;
 }
 
 export const COLUMNAS_FICHA_PARA_COMPLETAR =
-  "id, first_name, last_name, email, birthdate, gender, body_weight_kg, modality, available_days, includes_gym, menstrual_cycle_tracking, pool_length_m, intervals_icu_athlete_id, equipment_profile, coach_notes";
+  "id, first_name, last_name, email, birthdate, gender, body_weight_kg, modality, available_days, includes_gym, menstrual_cycle_tracking, pool_length_m, intervals_icu_athlete_id, equipment_profile, athlete_coach_notes ( notes )";
 
 /** Los campos de la ficha que el cuestionario puede rellenar o cambiar. */
 export const CAMPOS_A_COMPLETAR = [
@@ -217,9 +217,10 @@ export function cambiosAlCompletar(
   const faltan = Object.entries(plan.equipamiento ?? {}).filter(([k]) => !(k in actual));
   const equipamiento = faltan.length > 0 ? { ...actual, ...Object.fromEntries(faltan) } : null;
 
+  const notasDeAntes = notasPrivadasDe(ficha);
   const notas = plan.notas
-    ? ficha.coach_notes?.trim()
-      ? `${ficha.coach_notes.trimEnd()}\n\n${plan.notas}`
+    ? notasDeAntes?.trim()
+      ? `${notasDeAntes.trimEnd()}\n\n${plan.notas}`
       : plan.notas
     : null;
 

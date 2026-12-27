@@ -21,6 +21,7 @@ import {
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { restriccionesQueRigen } from "@/lib/athletes/injuries";
+import { notasPrivadasDe } from "@/lib/athletes/notas-privadas";
 import { diasDelAtleta, horasDelAtleta, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque";
 import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
 import {
@@ -358,7 +359,7 @@ export async function getAthleteContext(
   const { data: athlete, error } = await supabase
     .from("athletes")
     .select(
-      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, coach_notes",
+      "id, first_name, last_name, modality, is_active, available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, body_weight_kg, gender, menstrual_cycle_tracking, performance_limiter_swim, performance_limiter_bike, performance_limiter_run, recovery_cycle_weeks, athlete_coach_notes ( notes )",
     )
     .eq("id", athleteId)
     .eq("coach_id", coachId)
@@ -495,7 +496,7 @@ export async function getAthleteContext(
       carrera: athlete.performance_limiter_run,
     },
     semanas_ciclo_recuperacion: athlete.recovery_cycle_weeks,
-    notas_coach: athlete.coach_notes,
+    notas_coach: notasPrivadasDe(athlete),
     umbrales: umbralesConFtp(
       (thresholdsRes.data ?? []).map((t) => ({
         disciplina: code(t.discipline_id),

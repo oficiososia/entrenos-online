@@ -502,6 +502,35 @@ export type Database = {
           },
         ]
       }
+      athlete_coach_notes: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          notes: string
+          updated_at: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          notes: string
+          updated_at?: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          notes?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_coach_notes_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: true
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_discipline_levels: {
         Row: {
           athlete_id: string

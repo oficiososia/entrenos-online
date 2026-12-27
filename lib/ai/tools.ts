@@ -10,6 +10,7 @@
  */
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
+import { notasPrivadasDe } from "@/lib/athletes/notas-privadas";
 import { AVISO_SIN_SALUD, saludParaLaIA } from "@/lib/consentimientos/ia-salud";
 import { leerPermisoSaludIA } from "@/lib/consentimientos/ia-salud-queries";
 import "server-only";
@@ -318,7 +319,7 @@ const getAthleteProfile = tool({
     const { data, error } = await supabase
       .from("athletes")
       .select(
-        `id, first_name, last_name, email, birthdate, coach_notes,
+        `id, first_name, last_name, email, birthdate,
          available_days, weekly_hours_target, min_weekly_hours, max_weekly_hours,
          modality, includes_gym, is_active,
          gender, menstrual_cycle_tracking, body_weight_kg,
@@ -328,7 +329,8 @@ const getAthleteProfile = tool({
            discipline_id, level_id, years_experience,
            disciplines ( code, name ),
            athlete_levels ( n )
-         )`,
+         ),
+         athlete_coach_notes ( notes )`,
       )
       .eq("id", athlete_id)
       .maybeSingle();
@@ -415,10 +417,9 @@ const getAthleteProfile = tool({
         last_name: data.last_name,
         email: data.email,
         birthdate: data.birthdate,
-        // Las notas del entrenador: UN campo, `coach_notes` (hasta el 12-oct
-        // esta tool leía `athletes.notes`, el heredado, y NO las notas que el
-        // entrenador escribe hoy en la ficha).
-        coach_notes: data.coach_notes,
+        // Las notas privadas del entrenador: su tabla, `athlete_coach_notes`,
+        // con la sesión de quien pregunta (a un atleta le llegaría `null`).
+        coach_notes: notasPrivadasDe(data),
         ficha_deportiva: fichaDeportiva,
         available_days: diasDelAtleta(data.available_days, pertenencia).dias,
         weekly_hours_target: horasQueMandan.horas,
