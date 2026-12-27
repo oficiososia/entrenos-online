@@ -176,8 +176,8 @@ periodización asume cuando faltan.
 
 La autorización la hace ahora la función: coach dueño o el propio atleta, con el rol
 declarado atado a `auth.uid()` real (si no, un atleta podría declararse `coach` y ampliar
-su lista blanca) y lista blanca de campos por rol — el atleta no puede tocar
-`coach_notes`, `constraints_notes` ni `notes`. Y **si el UPDATE no toca ninguna fila,
+su lista blanca) y lista blanca de campos por rol. `coach_notes` no se
+acepta ni del entrenador desde 20261227100000 (el historial lo lee el atleta). Y **si el UPDATE no toca ninguna fila,
 lanza excepción**: un guardado que no guarda no puede reportarse como éxito.
 
 ### `athlete_physiology_fechar(p_athlete_id uuid, p_desde date, p_columnas text[]) → void`
