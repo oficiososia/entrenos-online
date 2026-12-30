@@ -35,8 +35,7 @@ import {
   type LongSessionTarget,
 } from "./seed-plan-volume-core";
 import { seedTargetTssCore } from "./seed-target-tss-core";
-import { resolverHorizonte } from "./doctrina-horizonte";
-import { horizonteActivoDelPlan } from "./horizonte-del-plan";
+import { horizonteDelPlan } from "./horizonte-del-plan";
 import { isWeekLived } from "./plan-temporal-state";
 import { todayIso } from "./utils";
 import { resolverAlcanceMaterializacion } from "./horizonte-materializacion";
@@ -314,7 +313,7 @@ export function calcularAlcanceDelCalendario(args: {
  * `null` es el que hace que el comportamiento sea BIT A BIT el de hoy: no se
  * lee ninguna asignación de más, no se acota nada y `calendarMicrocycleIds`
  * sale exactamente igual que antes de existir esta función. La única lectura
- * que añade el apagado es la marca POR PLAN (`horizonteActivoDelPlan`, una
+ * que añade el apagado es la marca POR PLAN (`horizonteDelPlan`, una
  * fila de `periodizations`), que sin la columna cuenta como apagado.
  *
  * Encendido, devuelve el conjunto de ids que pueden recibir calendario:
@@ -335,7 +334,9 @@ async function resolverHorizonteDelCalendario(
   microRows: ReadonlyArray<{ id: string; week_start: string }>,
   microIds: readonly string[],
 ): Promise<Set<string> | null> {
-  if (!(await horizonteActivoDelPlan(supabase, periodizationId))) return null;
+  // Con las «Semanas por delante» del plan; sin ajuste, las de la doctrina (2).
+  const { activo, horizonte } = await horizonteDelPlan(supabase, periodizationId);
+  if (!activo) return null;
 
   // Qué semanas tienen YA calendario escrito. Cualquier asignación cuenta,
   // sea del motor o del coach: el suelo protege el trabajo de los dos.
@@ -353,11 +354,6 @@ async function resolverHorizonteDelCalendario(
       .filter((id): id is string => id != null),
   );
 
-  // Cascada doctrina → atleta → plan. Las columnas `horizonte_semanas` de
-  // `athletes` y `periodizations` todavía NO existen (el entrenador aún no ha
-  // pedido cambiarlo por atleta), así que hoy el origen es siempre "doctrina";
-  // el día que existan, esta es la única línea que cambia.
-  const horizonte = resolverHorizonte();
   const alcance = resolverAlcanceMaterializacion(microRows, { horizonte, materializadas });
   console.info(
     `[fillFotoGridCore] horizonte ${horizonte.semanas} semanas (${horizonte.origen}): ${alcance.dentroDelHorizonte.length} dentro + ${alcance.yaMaterializadasFuera.length} ya materializadas fuera · ${alcance.fueraDelHorizonte.length} se quedan como intención`,

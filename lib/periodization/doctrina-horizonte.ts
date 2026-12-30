@@ -110,10 +110,9 @@ function esOverrideUsable(v: number | null | undefined): v is number {
  * usa: cae al siguiente nivel, porque un horizonte de 0 semanas dejaría al
  * atleta sin la semana que está haciendo.
  *
- * Las columnas `horizonte_semanas` de `athletes` y `periodizations` todavía NO
- * existen en la BD (el entrenador aún no ha pedido poder cambiarlo por atleta);
- * la firma las admite ya para que el día que se añadan no haya que tocar ningún
- * caller. Sin ellas, el origen es siempre "doctrina".
+ * La del plan (`periodizations.horizonte_semanas`, «Semanas por delante») la lee
+ * `horizonteDelPlan` (horizonte-del-plan.ts). La de `athletes` todavía NO existe
+ * en la BD: el entrenador aún no ha pedido poder cambiarlo por atleta.
  */
 export function resolverHorizonte(
   plan?: HorizonteDePlan | null,

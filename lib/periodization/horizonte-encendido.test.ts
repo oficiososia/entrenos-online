@@ -131,6 +131,27 @@ describe("horizonte encendido POR PLAN (`periodizations.horizonte_activo`)", () 
     expect(conCalendario).toEqual(["mc1", "mc2"]);
   });
 
+  it("«Semanas por delante» = 4 → el calendario recibe esas 4, no las 2 por defecto", async () => {
+    const tables = makeTables();
+    tables.periodizations = [{ id: "P1", athlete_id: "AT1", horizonte_activo: false, horizonte_semanas: 4 }];
+    await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
+
+    const conCalendario = MICRO_IDS.filter((id) => filasDe(tables, id).length > 0);
+    expect(conCalendario).toEqual(["mc1", "mc2", "mc3", "mc4"]);
+  });
+
+  it("con la variable encendida el ajuste del plan también manda; sin ajuste, 2", async () => {
+    vi.stubEnv(HORIZONTE_ENV_FLAG, "1");
+    const conAjuste = makeTables();
+    conAjuste.periodizations = [{ id: "P1", athlete_id: "AT1", horizonte_semanas: 3 }];
+    await fillFotoGridCore(makeFakeSupabase(conAjuste), "P1", "overwrite");
+    expect(MICRO_IDS.filter((id) => filasDe(conAjuste, id).length > 0)).toEqual(["mc1", "mc2", "mc3"]);
+
+    const sinAjuste = makeTables();
+    await fillFotoGridCore(makeFakeSupabase(sinAjuste), "P1", "overwrite");
+    expect(MICRO_IDS.filter((id) => filasDe(sinAjuste, id).length > 0)).toEqual(["mc1", "mc2"]);
+  });
+
   it("variable apagada + plan sin marcar → el plan entero, como siempre", async () => {
     const tables = makeTables();
     await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
