@@ -77,6 +77,9 @@ export async function acceptAssignment(payload: {
       microcycle_id: parsed.data.microcycle_id,
       scheduled_date: parsed.data.scheduled_date,
       workout_id: parsed.data.workout_id,
+      // La acepta el entrenador: la semana pasa a ser suya y el motor se la
+      // salta (semanas-del-entrenador.ts). Misma marca que assignWorkout.
+      is_manual_override: true,
     })
     .select("id")
     .single();

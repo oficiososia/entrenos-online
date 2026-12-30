@@ -16,6 +16,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const orden = vi.hoisted(() => [] as string[]);
 const apuntes = vi.hoisted(() => [] as unknown[]);
+/** Las filas que cada camino inserta en el calendario, tal cual. */
+const insertadas = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
 vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -107,8 +109,9 @@ function cliente() {
       };
       for (const m of ["select", "eq", "in", "not", "is", "limit", "order"]) b[m] = () => b;
       for (const m of ["insert", "update", "upsert", "delete"]) {
-        b[m] = () => {
+        b[m] = (fila: Record<string, unknown>) => {
           escritura = m;
+          if (m === "insert" && tabla === "workout_assignments") insertadas.push(fila);
           return b;
         };
       }
@@ -126,10 +129,12 @@ import { acceptAssignment } from "./copilot-card-actions";
 import { completarSemana, fillFotoGrid, resyncCalendarWithFoto } from "./[id]/foto-actions";
 import { assignSession } from "./actions";
 import { createAndAssignSession } from "@/app/(app)/sessions/actions";
+import { semanasConFilasDelEntrenador, type FilaParaAutoria } from "@/lib/periodization/semanas-del-entrenador";
 
 beforeEach(() => {
   orden.length = 0;
   apuntes.length = 0;
+  insertadas.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -198,6 +203,34 @@ describe("M5 · poner una sesión de la biblioteca en un día", () => {
     } as never);
     expect(apuntes[0]).toEqual({ microcycleId: MC });
     expect(orden.indexOf("apuntar")).toBeLessThan(orden.indexOf("insert:workout_assignments"));
+  });
+});
+
+/**
+ * Lo que pone el entrenador en un día hace SUYA la semana: el motor se la salta
+ * (`cargarSemanasDelEntrenador`). Sin la marca, la columna cae a su valor por
+ * defecto en la base (false) y el motor sumaba su semana entera encima.
+ */
+describe("lo que pone el entrenador lleva su marca y el motor se salta esa semana", () => {
+  const semanaSuya = () =>
+    semanasConFilasDelEntrenador(insertadas.map((f) => ({ is_manual_override: false, ...f }) as unknown as FilaParaAutoria));
+
+  it("la tarjeta del copiloto (acceptAssignment)", async () => {
+    await acceptAssignment({ microcycle_id: MC, scheduled_date: "2026-12-22", workout_id: 7 });
+    expect(insertadas).toHaveLength(1);
+    expect(semanaSuya().has(MC)).toBe(true);
+  });
+
+  it("«Crear y asignar» una sesión (createAndAssignSession)", async () => {
+    await createAndAssignSession({
+      name: "Rodaje",
+      discipline_id: 3,
+      segments: [{ position: 0, segment_kind: "main", custom_description: "40' Z2" }],
+      microcycle_id: MC,
+      scheduled_date: "2026-12-22",
+    } as never);
+    expect(insertadas).toHaveLength(1);
+    expect(semanaSuya().has(MC)).toBe(true);
   });
 });
 

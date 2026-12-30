@@ -180,6 +180,9 @@ export async function createAndAssignSession(
       scheduled_date: data.scheduled_date,
       session_id: sessionId,
       status: "planned",
+      // Autoría del entrenador: la semana pasa a ser suya y el motor se la
+      // salta (semanas-del-entrenador.ts). Misma marca que assignSession.
+      is_manual_override: true,
     })
     .select("id, microcycles ( mesocycles ( periodization_id ) )")
     .single()
