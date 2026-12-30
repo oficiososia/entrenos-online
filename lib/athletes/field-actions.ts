@@ -23,6 +23,7 @@ import {
   ATHLETE_COACH_ONLY_FIELDS,
   isEditableByAthlete,
 } from "./editable-fields"
+import { refrescarTemporada } from "@/lib/temporada/refrescar"
 
 /* -------------------------------------------------------------------------- */
 /* Tipos públicos                                                              */
@@ -342,7 +343,7 @@ export async function upsertAthleteField(
   revalidatePath("/perfil", "page")
   // El aviso nuevo vive en la página del plan, no en la ficha: sin esto el
   // coach no lo vería hasta el siguiente refresco natural.
-  revalidatePath("/periodization", "page")
+  refrescarTemporada()
 
   return { ok: true, updated_by_role: role }
 }

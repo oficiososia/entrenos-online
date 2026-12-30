@@ -65,6 +65,7 @@ import { leerTrainingPeaksParaElMapaDelGrupo } from "@/lib/corpus/mapa-de-tempor
 import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 import { leerNivelesDelHueco } from "@/lib/grupos/reparto-del-hueco-queries";
 import type { DatosDeNiveles } from "@/lib/grupos/reparto-del-hueco";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
@@ -78,15 +79,6 @@ const POR_LESION = decisionesPorLesionSchema;
 function revalidarMapa(grupoId: string): void {
   // El mapa es la pestaña Temporada de la ficha.
   revalidatePath(`/athletes/grupos/${grupoId}`, "page");
-}
-
-function revalidarPlan(grupoId?: string | null): void {
-  if (grupoId) revalidatePath(`/athletes/grupos/${grupoId}`, "page");
-  else revalidatePath("/athletes/grupos/[id]", "page");
-  revalidatePath("/periodization/[id]", "page");
-  // La Temporada de cada atleta (y su aviso «El grupo cambió…»).
-  revalidatePath("/temporada/atleta/[id]", "page");
-  revalidatePath("/temporada/grupo/[id]", "page");
 }
 
 /** Une el aviso de la escritura con el de la aplicación automática (si lo hay). */
@@ -214,7 +206,7 @@ export async function ponerHuecoAction(
   const r = await ponerHueco(supabase, p.data);
   if (!r.ok) return r;
   const solo = await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
-  revalidarPlan(p.data.grupoId);
+  refrescarTemporada();
   return { ok: true, data: { ...r.data, aviso: conAviso(r.data.aviso, solo.aviso) } };
 }
 
@@ -293,7 +285,7 @@ export async function cambiarHuecoAction(
   const r = await cambiarHueco(supabase, s.data, c.data);
   if (!r.ok) return r;
   await aplicarCambiosDelGrupoTrasEscribir(supabase, await planDeLaSesionDelGrupo(supabase, s.data));
-  revalidarPlan(grupoId);
+  refrescarTemporada();
   return r;
 }
 
@@ -305,7 +297,7 @@ export async function quitarHuecoAction(grupoId: string, slotId: string, devolve
   const r = await quitarHueco(supabase, s.data, devolver === true);
   if (!r.ok) return r;
   await aplicarCambiosDelGrupoTrasEscribir(supabase, await planDeLaSesionDelGrupo(supabase, s.data));
-  revalidarPlan(grupoId);
+  refrescarTemporada();
   return r;
 }
 
@@ -414,7 +406,7 @@ export async function duplicarHuecosAction(
   const r = await duplicarHuecos(supabase, p.data);
   if (!r.ok) return r;
   await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
-  revalidarPlan(grupoId);
+  refrescarTemporada();
   return r;
 }
 
@@ -436,7 +428,7 @@ export async function deshacerDuplicadoDeHuecosAction(
   const r = await deshacerDuplicadoDeHuecos(supabase, p.data);
   if (!r.ok) return r;
   await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
-  revalidarPlan(grupoId);
+  refrescarTemporada();
   return r;
 }
 
@@ -481,7 +473,7 @@ export async function aplicarPlanDelGrupoAction(
   if (!p.success || !d.success || !l.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await aplicarPlanDelGrupo(supabase, p.data, { decisiones: d.data, porLesion: l.data, soloAtletas: s.data });
-  if (r.ok) revalidarPlan(grupoId);
+  if (r.ok) refrescarTemporada();
   return r;
 }
 
@@ -494,7 +486,7 @@ export async function deshacerAplicacionAction(
   if (!a.success) return { ok: false, error: "Aplicación no válida." };
   const supabase = await createClient();
   const r = await deshacerAplicacion(supabase, a.data);
-  if (r.ok) revalidarPlan(grupoId);
+  if (r.ok) refrescarTemporada();
   return r;
 }
 
@@ -505,7 +497,7 @@ export async function volverALoDelGrupoAction(athleteId: string, slotId: string)
   if (!a.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await volverALoDelGrupo(supabase, a.data, s.data);
-  if (r.ok) revalidarPlan(null);
+  if (r.ok) refrescarTemporada();
   return r;
 }
 
@@ -516,7 +508,7 @@ export async function mantenerElMioAction(athleteId: string, slotId: string): Pr
   if (!a.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await mantenerElMio(supabase, a.data, s.data);
-  if (r.ok) revalidarPlan(null);
+  if (r.ok) refrescarTemporada();
   return r;
 }
 
@@ -526,6 +518,6 @@ export async function marcarRevisadoAction(assignmentId: string): Promise<Result
   if (!a.success) return { ok: false, error: "Sesión no válida." };
   const supabase = await createClient();
   const r = await marcarRevisado(supabase, a.data);
-  if (r.ok) revalidarPlan(null);
+  if (r.ok) refrescarTemporada();
   return r;
 }

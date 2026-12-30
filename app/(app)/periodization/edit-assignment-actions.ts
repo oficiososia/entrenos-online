@@ -68,6 +68,7 @@ import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import { marcarPorSesion } from "@/lib/periodization/registro-de-sugerencias";
 import type { ActionResult } from "./actions";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /* -------------------------------------------------------------------------- */
 /* Schema (defensivo — la action es frontera externa)                          */
@@ -376,7 +377,7 @@ export async function editAssignmentStructure(
   updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "page");
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
 
   return { ok: true, data: { workout_id: finalWorkoutId, vehicle: vehicle.kind } };

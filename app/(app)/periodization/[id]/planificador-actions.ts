@@ -19,7 +19,6 @@
  */
 
 import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -60,6 +59,7 @@ import {
   quitarSesionGuardandola,
   type SesionGuardada,
 } from "@/lib/periodization/lotes-deshacer";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -262,7 +262,7 @@ export async function ponerSugerencia(
       ]);
     }
   }
-  revalidatePath(`/periodization/${v.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true, data: { ids, aviso } };
 }
 
@@ -301,7 +301,7 @@ export async function deshacerPuesta(input: {
     .select("id");
   if (error) return { ok: false, error: "No he podido deshacerlo." };
   if (parsed.data.decisionId) await marcarDesenlace(supabase, parsed.data.decisionId, "mostrada");
-  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true, data: { quitadas: (data ?? []).length } };
 }
 
@@ -327,7 +327,7 @@ export async function quitarSesion(assignmentId: string): Promise<Resultado<{ gu
   const r = await quitarSesionGuardandola(supabase, id.data);
   if (!r.ok) return r;
   await registrarCambioIndividual(supabase, delGrupo, "quitar");
-  if (r.periodizationId) revalidatePath(`/periodization/${r.periodizationId}`, "page");
+  if (r.periodizationId) refrescarTemporada();
   return { ok: true, data: { guardada: r.guardada } };
 }
 
@@ -353,6 +353,6 @@ export async function devolverSesion(input: {
   // Devuelve la sesión y, si era del grupo, retira la lápida que dejó «Quitar».
   const r = await devolverSesionesDelGrupo(supabase, [g.data]);
   if (!r.ok) return r;
-  revalidatePath(`/periodization/${plan.data}`, "page");
+  refrescarTemporada();
   return { ok: true, data: null };
 }

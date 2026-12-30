@@ -71,6 +71,7 @@ import { registrarError } from "@/lib/errores-registro";
 import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 import { createPeriodization } from "./actions";
 import { firstZodMessage } from "@/lib/schemas";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos del resultado (mismo idioma que CloneActionResult)                   */
@@ -547,7 +548,8 @@ export async function savePlanAsTemplate(
 
   const persisted = await persistTemplate(supabase, coachId, parsed.data, phases.idByCode);
   if (!persisted.ok) return persisted;
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
+  revalidatePath("/temporada/nueva", "page"); // allí se eligen las plantillas
   // Una plantilla no tiene `plan_warnings` donde dejar constancia (no es un
   // plan), así que aquí el resultado es el ÚNICO canal — razón de más para que
   // el campo viaje siempre y el diálogo no pueda pintar verde sin mirarlo.
@@ -871,7 +873,7 @@ export async function applyTemplateToAthlete(
     }
   }
 
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${input.athleteId}`, "page");
   return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas } };
 }
@@ -906,6 +908,7 @@ export async function deleteTemplate(
     return { ok: false, error: "No se encontró la plantilla." };
   }
 
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
+  revalidatePath("/temporada/nueva", "page");
   return { ok: true, data: { id: templateId } };
 }

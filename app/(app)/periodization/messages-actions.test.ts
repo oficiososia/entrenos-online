@@ -230,7 +230,7 @@ describe("postMessageAsCoach", () => {
       },
     ]);
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -269,7 +269,7 @@ describe("markThreadReadAsCoach", () => {
     const res = await markThreadReadAsCoach(ASSIGNMENT);
     expect(res).toEqual({ ok: true });
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });

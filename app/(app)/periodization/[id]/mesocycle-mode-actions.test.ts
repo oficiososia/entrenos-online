@@ -436,7 +436,7 @@ describe("saveMesocycleBlockMode · recálculo tras guardar", () => {
     expect(fillArgs[3]).toBe("coach-1");
 
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -708,11 +708,11 @@ describe("saveBlockIntents · un solo recompute para todo el plan", () => {
     expect(targets!.values).toMatchObject([{ is_manual_override: false }]);
 
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
+      "/temporada/atleta/[id]",
       "page",
     );
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}/objetivos`,
+      "/athletes/[id]/temporada/reserva",
       "page",
     );
   });

@@ -12,7 +12,6 @@
  * llega solo a sus atletas (`aplicarCambiosDelGrupoTrasEscribir`, fase 4).
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -30,6 +29,7 @@ import {
   type SemanaParaPoner,
   type SemanaPuesta,
 } from "@/lib/periodization/poner-la-semana-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 
@@ -90,7 +90,7 @@ export async function ponerLaSemanaAction(input: {
   const r = await ponerLaSemana(supabase, parsed.data);
   if (!r.ok) return r;
   if (r.data.destino === "grupo") await aplicarCambiosDelGrupoTrasEscribir(supabase, parsed.data.planId);
-  alRefrescar(parsed.data.planId);
+  refrescarTemporada();
   return r;
 }
 
@@ -108,13 +108,6 @@ export async function deshacerPonerLaSemanaAction(input: {
   const r = await deshacerPonerLaSemana(supabase, parsed.data);
   if (!r.ok) return r;
   if (parsed.data.destino === "grupo") await aplicarCambiosDelGrupoTrasEscribir(supabase, parsed.data.planId);
-  alRefrescar(parsed.data.planId);
+  refrescarTemporada();
   return r;
-}
-
-function alRefrescar(planId: string) {
-  revalidatePath(`/periodization/${planId}`, "page");
-  revalidatePath("/athletes/grupos/[id]", "page");
-  revalidatePath("/temporada/atleta/[id]", "page");
-  revalidatePath("/temporada/grupo/[id]", "page");
 }

@@ -88,6 +88,7 @@ import { esCambioIndividual } from "@/lib/grupos/cambios-del-atleta";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 export type ActionResult<T = void> =
   | {
@@ -817,9 +818,9 @@ export async function createPeriodization(
   }
   timings.mark("seedMicrocycleZoneTargets");
 
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${data.athlete_id}`, "page");
-  timings.mark("revalidatePath x2");
+  timings.mark("revalidatePath");
   timings.report(__t0);
   return {
     ok: true,
@@ -839,7 +840,7 @@ export async function createPeriodization(
  * (chain: microcycles → mesocycles → periodizations.athlete_id ↔ coach_id).
  *
  * Revalida la página del atleta (donde se muestra el TSS target visible) y
- * la propia periodización (donde el coach edita).
+ * la Temporada (donde el coach edita).
  */
 export async function updateMicrocycleTargetTss(
   microcycleId: string,
@@ -862,7 +863,6 @@ export async function updateMicrocycleTargetTss(
       `
       id,
       mesocycles!inner (
-        periodization_id,
         periodizations!inner ( athlete_id )
       )
     `,
@@ -876,14 +876,12 @@ export async function updateMicrocycleTargetTss(
 
   const row = data as unknown as {
     mesocycles: {
-      periodization_id: string;
       periodizations: { athlete_id: string };
     };
   };
-  const periodizationId = row.mesocycles.periodization_id;
   const athleteId = row.mesocycles.periodizations.athlete_id;
 
-  revalidatePath(`/periodization/${periodizationId}`, "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
@@ -953,7 +951,7 @@ export async function assignWorkout(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
   return {
     ok: true,
@@ -1016,7 +1014,7 @@ export async function assignSession(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
   return {
     ok: true,
@@ -1116,7 +1114,7 @@ export async function updateAssignment(
     } | null;
   };
   const pid = nested.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`, "page");
+  if (pid) refrescarTemporada();
   return warning ? { ok: true, warning } : { ok: true };
 }
 
@@ -1219,7 +1217,7 @@ export async function moveAssignment(
   await registrarCambioIndividual(supabase, delGrupo, "mover");
 
   if (periodizationId)
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   return { ok: true };
 }
 
@@ -1263,11 +1261,12 @@ export async function duplicateMicrocycleAssignments(
     ? await conLote(supabase, { periodizationId: plan, tipo: "duplicar" }, pegar)
     : { resultado: await pegar(), loteId: null };
   if (!r.ok) {
-    if (plan) revalidatePath(`/periodization/${plan}`, "page");
+    if (plan) refrescarTemporada();
     return { ok: false, error: r.error };
   }
-  const { periodizationId, ...data } = r.data;
-  revalidatePath(`/periodization/${periodizationId}`, "page");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- el plan no viaja al cliente
+  const { periodizationId: _plan, ...data } = r.data;
+  refrescarTemporada();
   return { ok: true, data: { ...data, loteId } };
 }
 

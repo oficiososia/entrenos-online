@@ -20,7 +20,6 @@
  * inversa exactamente igual que dial-actions.ts.
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { PostgrestError } from "@supabase/supabase-js";
 
@@ -50,6 +49,7 @@ import {
 import { guardarIntencionDeCalidad } from "@/lib/periodization/intencion-de-calidad-escritura";
 import { fetchCoachDials } from "./dial-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -480,7 +480,7 @@ export async function saveMesocycleBlockMode(input: {
     return { ok: false, error: `Targets actualizados pero falló el re-render de la foto: ${fillResult.error}` };
   }
 
-  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  refrescarTemporada();
   return {
     ok: true,
     semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,
@@ -849,8 +849,7 @@ export async function saveBlockIntents(
     };
   }
 
-  revalidatePath(`/periodization/${periodizationId}`, "page");
-  revalidatePath(`/periodization/${periodizationId}/objetivos`, "page");
+  refrescarTemporada();
   return {
     ok: true,
     semanasDelEntrenadorExcluidas: fillResult.semanasDelEntrenadorExcluidas,

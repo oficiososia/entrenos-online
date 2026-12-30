@@ -23,7 +23,6 @@
  * devuelve `null` y la sección "Conversación" del sheet no se monta.
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -37,6 +36,7 @@ import {
 import { firstMessageIssue, messageBodySchema } from "@/lib/messages/schemas";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { scheduleChatPush } from "@/lib/push/chat-push";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const uuidSchema = z.string().uuid();
 
@@ -119,7 +119,7 @@ export async function postMessageAsCoach(input: {
   // Misma revalidación best-effort que `updateAssignment`: el plan repinta los
   // puntos de no-leídos sin que el cliente tenga que recargar a mano.
   if (result.periodizationId) {
-    revalidatePath(`/periodization/${result.periodizationId}`, "page");
+    refrescarTemporada();
   }
   return { ok: true };
 }
@@ -148,7 +148,7 @@ export async function markThreadReadAsCoach(
   // abrir CUALQUIER sheet, y revalidar el plan entero en cada apertura sería
   // caro a cambio de nada.
   if (result.marked > 0 && result.periodizationId) {
-    revalidatePath(`/periodization/${result.periodizationId}`, "page");
+    refrescarTemporada();
   }
   return { ok: true };
 }

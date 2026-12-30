@@ -185,7 +185,7 @@ describe("moveAssignment", () => {
       },
     ]);
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });

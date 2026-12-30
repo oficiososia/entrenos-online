@@ -454,7 +454,7 @@ describe("duplicateMicrocycleAssignments", () => {
       status: "planned",
     });
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_A}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -562,7 +562,7 @@ describe("duplicateMicrocycleAssignments", () => {
     expect(r.data?.copied).toBe(0);
     expect(fx.insertedRows).toHaveLength(0);
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_A}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });

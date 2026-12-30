@@ -10,12 +10,12 @@
  * chat-message, proposal-batch-card).
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /**
  * Acciones de las tarjetas que pinta el copiloto (hoy solo en la biblioteca):
@@ -95,7 +95,7 @@ export async function acceptAssignment(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
 
   return {
