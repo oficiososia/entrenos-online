@@ -10,7 +10,7 @@ import "dotenv/config";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import {
-  upsertCellCore,
+  escribirPeldanoCore,
   upsertCellsBatchCore,
   clearCellCore,
   clearCellsBatchCore,
@@ -85,18 +85,18 @@ async function main() {
   console.log("OK, vacías.\n");
 
   try {
-    // 1) upsert celda
-    console.log("1) upsertCellCore (crear)");
-    const u1 = await upsertCellCore(sb, userId, A, "4x400Z4 r=1'", "coach_authored");
+    // 1) escribir el peldaño 1 de una celda vacía
+    console.log("1) escribirPeldanoCore (crear)");
+    const u1 = await escribirPeldanoCore(sb, userId, A, 1, "4x400Z4 r=1'", "coach_authored");
     check("ok", u1.ok);
     const a1 = await getCell(sb, A);
     check("bloque creado", !!a1);
     check("variación base = notación", a1?.workouts[0]?.description === "4x400Z4 r=1'");
     check("target_volume derivado (1600m)", a1?.block.target_volume_meters === 1600);
 
-    // 2) upsert misma celda (editar) → no duplica, actualiza
-    console.log("2) upsertCellCore (editar)");
-    await upsertCellCore(sb, userId, A, "6x400Z4 r=1'", "coach_authored");
+    // 2) el mismo peldaño otra vez (editar) → no duplica, actualiza
+    console.log("2) escribirPeldanoCore (editar)");
+    await escribirPeldanoCore(sb, userId, A, 1, "6x400Z4 r=1'", "coach_authored");
     const a2 = await getCell(sb, A);
     check("descripción actualizada", a2?.workouts[0]?.description === "6x400Z4 r=1'");
     check("sigue 1 sola variación", a2?.workouts.length === 1);

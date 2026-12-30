@@ -41,8 +41,8 @@
  * El vocabulario (códigos, etiquetas, normalización) vive en
  * `lib/periodization/discipline-intent.ts`, un módulo PLANO a propósito: lo
  * comparte la server action, y si viviera aquí dentro Next lo trataría como
- * client reference y la action crashearía en servidor (mismo P0 que
- * validation-queue.ts).
+ * client reference y la action crashearía en servidor (el P0 del
+ * commit 6c3e2a8).
  */
 
 import * as React from "react";

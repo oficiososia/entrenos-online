@@ -16,7 +16,7 @@
  * refrescarse. `scripts/verify-hardness-metrics.ts` es la red que detecta si
  * algún block se queda desincronizado de verdad.
  *
- * Quién la llama: lib/library/catalog-cell-core.ts (upsertCellCore,
+ * Quién la llama: lib/library/catalog-cell-core.ts (escribirPeldanoCore,
  * upsertCellWithStructureCore, setLadderCore, applySwimVariationCore) y
  * la propagación de familia (retirada el 16-oct), una vez por block tocado — nunca dentro
  * del bucle de escritura de CADA peldaño individual, para no multiplicar

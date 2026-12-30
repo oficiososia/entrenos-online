@@ -8,8 +8,8 @@
  * intención y su énfasis de calidad. La EXISTENCIA de la fila es el dato
  * ("esta disciplina participa en este bloque").
  *
- * Este módulo NO lleva `"use client"` ni `"server-only"` A PROPÓSITO (mismo
- * criterio que validation-queue.ts, con su P0 documentado): lo importan tanto
+ * Este módulo NO lleva `"use client"` ni `"server-only"` A PROPÓSITO (el P0
+ * del commit 6c3e2a8): lo importan tanto
  * el Client Component del paso de objetivos
  * (components/periodization/block-objective-editor.tsx) como la server action
  * `saveBlockIntents` (app/(app)/periodization/[id]/mesocycle-mode-actions.ts).

@@ -213,8 +213,7 @@ export interface CeldaDelCatalogo {
 
 /**
  * Marcador de texto que este módulo escribe en `custom_description` de las
- * filas GENERADAS (zona adyacente adaptada). Duplicado a propósito del
- * privado de `validation-queue.ts`: aquí es el ÚNICO texto que el motor firma,
+ * filas GENERADAS (zona adyacente adaptada). Es el ÚNICO texto que el motor firma,
  * y por tanto parte del criterio de propiedad de abajo.
  */
 export const GENERATED_MARKER = "⚙ GENERADO:";

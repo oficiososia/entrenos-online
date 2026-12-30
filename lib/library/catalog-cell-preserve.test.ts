@@ -14,7 +14,7 @@
 
 import { describe, it, expect } from "vitest";
 
-import { upsertCellCore, setLadderCore, applySwimVariationCore } from "@/lib/library/catalog-cell-core";
+import { escribirPeldanoCore, setLadderCore, applySwimVariationCore } from "@/lib/library/catalog-cell-core";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 const COORD = {
@@ -117,6 +117,7 @@ function buildFake(opts: FakeOpts) {
         limit: () => chain,
         maybeSingle: () =>
           Promise.resolve({
+            // `escribirPeldanoCore` relee lo escrito: tras un INSERT, la fila nueva.
             data: opts.guardada
               ? {
                   id: 77,
@@ -127,7 +128,9 @@ function buildFake(opts: FakeOpts) {
                   structure_status: opts.statusGuardado ?? "manual",
                   variation_index: 1,
                 }
-              : null,
+              : escrituras.some((e) => e.tabla === "workouts" && e.op === "insert")
+                ? { id: 9001 }
+                : null,
             error: null,
           }),
         // La espina (`espinaDelBloque`): el peldaño 1 guardado, si lo hay.
@@ -157,17 +160,18 @@ function buildFake(opts: FakeOpts) {
   return { client: { from }, escrituras };
 }
 
-type Db = Parameters<typeof upsertCellCore>[0];
+type Db = Parameters<typeof escribirPeldanoCore>[0];
 
 /* -------------------------------------------------------------------------- */
 
-describe("guardar no destruye — upsertCellCore", () => {
+describe("guardar no destruye — escribirPeldanoCore", () => {
   it("para el guardado cuando el re-parseo perdería el entreno, y NO escribe nada", async () => {
     const fake = buildFake({ guardada: GUARDADA });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "user-1",
       COORD,
+      1,
       TEXTO,
       "coach_authored",
     );
@@ -180,7 +184,7 @@ describe("guardar no destruye — upsertCellCore", () => {
 
   it("el aviso lleva el número, no un «puede perderse información»", async () => {
     const fake = buildFake({ guardada: GUARDADA });
-    const res = await upsertCellCore(fake.client as unknown as Db, "user-1", COORD, TEXTO, "coach_authored");
+    const res = await escribirPeldanoCore(fake.client as unknown as Db, "user-1", COORD, 1, TEXTO, "coach_authored");
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("2.475 m");
@@ -188,13 +192,13 @@ describe("guardar no destruye — upsertCellCore", () => {
 
   it("con la confirmación del entrenador sí escribe: manda él, no el guardarraíl", async () => {
     const fake = buildFake({ guardada: GUARDADA });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "user-1",
       COORD,
+      1,
       TEXTO,
       "coach_authored",
-      undefined,
       { confirmarPerdida: true },
     );
     expect(res.ok).toBe(true);
@@ -203,10 +207,11 @@ describe("guardar no destruye — upsertCellCore", () => {
 
   it("una celda vacía se guarda sin fricción: no hay nada que perder", async () => {
     const fake = buildFake({ guardada: null, blockExiste: false });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "user-1",
       COORD,
+      1,
       "8x100Z8 r=30\"",
       "coach_authored",
     );
@@ -219,10 +224,11 @@ describe("guardar no destruye — upsertCellCore", () => {
       steps: [{ type: "interval", distance_m: 100, target: { zone: "Z8" } }],
     };
     const fake = buildFake({ guardada: pequena });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "user-1",
       COORD,
+      1,
       "8x100Z8 r=30\"",
       "coach_authored",
     );
@@ -317,13 +323,14 @@ const CON_RIQUEZA: WorkoutStructure = {
   ],
 };
 
-describe("si el texto no cambia, manda la estructura guardada — upsertCellCore", () => {
+describe("si el texto no cambia, manda la estructura guardada — escribirPeldanoCore", () => {
   it("guardar el MISMO texto NO pisa la estructura guardada con el re-parseo", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "u1",
       COORD,
+      1,
       TEXTO_SIMPLE,
       "coach_authored",
     );
@@ -337,10 +344,11 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
 
   it("y lo DICE: conservar no puede ser una decision en silencio", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "u1",
       COORD,
+      1,
       TEXTO_SIMPLE,
       "coach_authored",
     );
@@ -354,14 +362,14 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
       descripcionGuardada: TEXTO_SIMPLE,
       statusGuardado: "manual",
     });
-    await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO_SIMPLE, "coach_authored");
+    await escribirPeldanoCore(fake.client as unknown as Db, "u1", COORD, 1, TEXTO_SIMPLE, "coach_authored");
     const update = fake.escrituras.find((e) => e.tabla === "workouts" && e.op === "update");
     expect((update!.payload as { structure_status: string }).structure_status).toBe("manual");
   });
 
   it("la cabecera del block se alinea: peldano y block no pueden quedar con estructuras distintas", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
-    await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO_SIMPLE, "coach_authored");
+    await escribirPeldanoCore(fake.client as unknown as Db, "u1", COORD, 1, TEXTO_SIMPLE, "coach_authored");
     // La ÚLTIMA escritura de la ESTRUCTURA de la cabecera: la primera es la del
     // guardado; la que cuenta es cómo queda.
     const alineado = fake.escrituras
@@ -373,10 +381,11 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
 
   it("SI EL ENTRENADOR EDITA EL TEXTO, manda el re-parseo — el caso legitimo no se rompe", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: "2x100 Z8" });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "u1",
       COORD,
+      1,
       TEXTO_SIMPLE,
       "coach_authored",
     );
@@ -389,13 +398,13 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
 
   it("con `confirmarPerdida` manda el, como en el otro guardarrail", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
-    const res = await upsertCellCore(
+    const res = await escribirPeldanoCore(
       fake.client as unknown as Db,
       "u1",
       COORD,
+      1,
       TEXTO_SIMPLE,
       "coach_authored",
-      undefined,
       { confirmarPerdida: true },
     );
     expect(res.ok).toBe(true);
@@ -409,7 +418,7 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
     // Conservar en silencio le quitaria al entrenador la ocasion de mirar por
     // que su texto ya no se lee entero: se para y se le da el numero.
     const fake = buildFake({ guardada: GUARDADA });
-    const res = await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO, "coach_authored");
+    const res = await escribirPeldanoCore(fake.client as unknown as Db, "u1", COORD, 1, TEXTO, "coach_authored");
     expect(res.ok).toBe(false);
     expect(fake.escrituras.filter((e) => e.tabla === "workouts")).toHaveLength(0);
   });

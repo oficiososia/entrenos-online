@@ -16,11 +16,9 @@
  *
  * F1b (`docs/metodologias/estructura-sesion-validez.md`, rúbrica de DOS EJES
  * §7): este fichero implementa el Eje A — VALIDEZ ESTRUCTURAL (puede
- * penalizar, con evidencia). El Eje B — RIQUEZA/COMPLEJIDAD (descriptivo,
- * NUNCA bloquea) vive en `session-quality-rubric.ts`, que envuelve
- * `runExpertChecks` y separa el informe en `validez`/`riqueza` para que
- * Claude (el orquestador) dé el veredicto cualitativo — este módulo NUNCA es
- * el veredicto final, solo el instrumento. Los checks NUEVOS de este fichero
+ * penalizar, con evidencia). El Eje B — RIQUEZA/COMPLEJIDAD (la forma del main)
+ * es descriptivo y NUNCA penaliza: por eso aquí no hay ningún check sobre él.
+ * Este módulo NUNCA es el veredicto final, solo el instrumento. Los checks NUEVOS de este fichero
  * (calentamiento piso/techo, descansos Z5-Z8, tope de continuo, aviso de
  * sobreventa del cooldown) IMPORTAN sus constantes de `session-validity.ts`
  * (fuente de verdad compartida con la generación) en vez de duplicarlas.
@@ -106,15 +104,13 @@ function zoneVolume(structure: WorkoutStructure, zone: string): number {
   return total;
 }
 
-/** Exportado para reuso en `session-quality-rubric.ts` (descriptor de riqueza, Eje B). */
-export interface StructMeta {
+interface StructMeta {
   strokes: Set<string>;
   modes: Set<string>;
   equip: Set<string>;
 }
 
-/** Exportado para reuso en `session-quality-rubric.ts` (descriptor de riqueza, Eje B). */
-export function collectFromStructure(structure: WorkoutStructure): StructMeta {
+function collectFromStructure(structure: WorkoutStructure): StructMeta {
   const strokes = new Set<string>();
   const modes = new Set<string>();
   const equip = new Set<string>();

@@ -19,7 +19,7 @@
  *
  * Quién lo llama: todas las puertas que escriben peldaños
  * (`lib/library/catalog-cell-core.ts`: `escribirPeldanoCore`, `setLadderCore`,
- * `upsertCellCore`, `upsertCellsBatchCore`, `insertNextVariation`), la rejilla
+ * `upsertCellsBatchCore`, `insertNextVariation`), la rejilla
  * derivada (`rejilla-derivada.ts`: la referencia de cada casilla y la clave de
  * «Descartar»). Una sola definición para «es el mismo entreno»: si cada sitio
  * comparase a su manera, la rejilla diría «nueva» de lo que la puerta luego

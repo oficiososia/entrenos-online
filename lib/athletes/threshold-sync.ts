@@ -18,8 +18,7 @@
  *
  * Este módulo NO toca DB ni importa nada de servidor/cliente — es un módulo
  * plano importable desde Server Components, Client Components y Server
- * Actions por igual (mismo patrón que `lib/periodization/validation-queue.ts`,
- * fix P0 commit 6c3e2a8: los helpers puros NUNCA deben vivir dentro de un
+ * Actions por igual (fix P0 commit 6c3e2a8: los helpers puros NUNCA deben vivir dentro de un
  * fichero "use client", porque Next.js trata TODOS sus exports como
  * client-reference y una llamada desde un Server Component revienta en
  * runtime aunque `tsc --noEmit` no lo detecte).

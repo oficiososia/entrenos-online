@@ -26,7 +26,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
-  upsertCatalogCell: vi.fn(),
   upsertCatalogCellsBatch: vi.fn(),
   clearCatalogCell: vi.fn(),
   clearCatalogCellsBatch: vi.fn(),

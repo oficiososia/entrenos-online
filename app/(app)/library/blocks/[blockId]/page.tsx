@@ -43,8 +43,8 @@
  * EDICIÓN DE LAPS (notación a mano): esta vista de detalle es de SOLO LECTURA por
  * diseño (`BlockDetailStructureView` / `BlockLadderView` solo pintan). La edición
  * a mano de la notación de un peldaño vive en la HOJA DEL CATÁLOGO
- * (`components/library/catalog-sheet.tsx` → `SingleCellEditor`, que usa
- * `NotationInput` + `upsertCatalogCell` con re-parseo server-side). El editor de
+ * (`components/library/catalog-sheet.tsx` → `SingleCellEditor`, que abre la
+ * ventana «Meter un entreno», con re-parseo server-side). El editor de
  * celda enlaza aquí vía "Detalle"; desde aquí se vuelve a la hoja para editar.
  * No se duplica el editor en el detalle. (Para piezas DICTADAS por voz, la
  * notación se edita en `WorkoutSplitCard` con re-parseo cliente vía

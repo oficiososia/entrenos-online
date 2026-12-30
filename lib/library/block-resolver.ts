@@ -7,8 +7,8 @@
  * ### API principal — F2 (familia como motor de progresión)
  *
  * `resolveWithRule(structure, levelN, weekInMeso, rule)` — toma la regla como
- * argumento explícito (derivado de `workout_families.scaling_rule` o del default
- * determinista). Es la función que usa el motor de propagación de familia.
+ * argumento explícito. La usaba el motor de propagación de familia (retirado el
+ * 16-oct-2026); hoy la llama `resolveBlockFor`.
  *
  * ### API legada — backward-compat shim
  *
@@ -41,7 +41,6 @@
  * - **`"relative"`**: `base`/`increment` son FACTORES adimensionales (N10 = 1.00)
  *   y el valor final se calcula **contra la estructura semilla**:
  *   `objetivo(nivel) = medidaDeLaSemilla × factor(nivel)`.
- *   Es el modo que emite `defaultScalingRule` desde el rediseño del motor.
  *
  * El bug que esto arregla: en modo absoluto una regla genérica (que no conoce la
  * estructura) emitía un número constante — `10` reps o `3600` s — y lo aplicaba
@@ -139,14 +138,14 @@ export interface ResolvedBlock {
  * Resuelve la estructura concreta para un nivel y semana usando la regla
  * pasada como argumento.
  *
- * Esta es la función canónica para el motor de familia (F2+): la regla proviene
- * de `workout_families.scaling_rule ?? defaultScalingRule(...)`, no de
- * `workout_blocks.progression_rules`.
+ * Hoy solo le llega la regla por `resolveBlockFor`, que la lee de
+ * `workout_blocks.progression_rules`. El motor de familia que la llamaba con
+ * `workout_families.scaling_rule` se retiró el 16-oct-2026.
  *
  * @param structure   - La estructura canónica del N10 (o null).
  * @param levelN      - Nivel a calcular (1..10).
  * @param weekInMeso  - Semana dentro del mesociclo (1..N).
- * @param rule        - Regla de escalado (de la familia o el default determinista).
+ * @param rule        - Regla de escalado.
  *
  * Comportamiento:
  * - Si la regla no tiene `by_level[N${levelN}]` → devuelve estructura intacta,
@@ -569,8 +568,7 @@ function applyRestProgression(
 /**
  * @deprecated Shim de retro-compatibilidad. Lee la regla de
  *   `block.progression_rules` y delega a `resolveWithRule`.
- *   No usar en código nuevo: la fuente canónica de la regla es la familia
- *   (`workout_families.scaling_rule ?? defaultScalingRule(...)`).
+ *   No usar en código nuevo.
  */
 export function resolveBlockFor(
   block: BlockToResolve,

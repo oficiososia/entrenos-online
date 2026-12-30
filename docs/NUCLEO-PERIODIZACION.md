@@ -653,15 +653,13 @@ encoge hacia abajo.
 (338 bloques con familia = 338 pares): «la familia a MI nivel» identifica
 exactamente un bloque y sus ≤10 peldaños.
 
-**DOCTRINA del escalado** (`lib/library/default-scaling-rule.ts`): la dirección
-depende de **zona** (Z4-Z8 comprimen más entre niveles que Z1-Z3), de
-**metodología** y de **fase**. Y la regla se emite en **modo relativo** (el nivel
-ancla = 1,00): antes se emitían absolutos con un `REFERENCE_VALUE` inventado y
-`8x100`, `4x1'` y `14x50` colapsaban a la misma escalera.
+**El escalado entre niveles** lo hace hoy la cadena de la rejilla derivada
+(`lib/library/derivar/diez-niveles.ts`), sin `scaling_rule`. La regla por zona,
+metodología y fase (`default-scaling-rule.ts`) se quedó sin uso al retirar la
+propagación de familia (16-oct-2026) y se borró el 30-dic-2026.
 
 **Con qué se confunde.** Con la escalera de una celda. La familia es el eje
 **vertical** (niveles); la escalera es el eje **dentro** de un nivel (peldaños).
-La propagación entre niveles **se aborta si falta la regla de escalado**.
 
 ### Dureza (`workouts.hardness`)
 
@@ -1755,7 +1753,7 @@ ellos como documentación viva (§0.3).
 | Semántica de progresión | `lib/periodization/progression-semantics.ts` | `workout_blocks.progression_semantics` |
 | Dureza | `lib/workouts/hardness.ts` | `workouts.hardness` |
 | Rejilla de un nivel (derivada) | `lib/library/derivar-nivel.ts` + `lib/library/rejilla-derivada.ts` | — |
-| Escalado entre niveles | `lib/library/default-scaling-rule.ts` | `workout_families.scaling_rule` |
+| Escalado entre niveles | `lib/library/derivar/diez-niveles.ts` | — |
 | Reglas de colocación | `lib/periodization/session-scheduler.ts:213` | — |
 | Días pinchados | `lib/periodization/day-preferences.ts` | `periodization_day_preferences` |
 | Gimnasio | `lib/periodization/doctrina-gimnasio.ts` + `reparto-gimnasio.ts` | `strength_session_items` |

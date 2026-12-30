@@ -35,7 +35,7 @@ import { z } from "zod";
 
 import type { Database } from "@/lib/database.types";
 import type { DisciplineCode } from "@/lib/workouts/parser";
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-lineage";
 import { faltaLaColumna } from "@/lib/library/segundo-bloque";
 import { peldanosEnUso } from "@/lib/library/peldanos-en-uso";

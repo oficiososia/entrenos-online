@@ -430,9 +430,7 @@ describe("findSimilarBlocks", () => {
    * Para familias multi-peldaño ese campo puede ser un parse degenerado (un
    * placeholder "1 metro" con el texto real en `note`), así que los ejemplos
    * few-shot mostraban al LLM la forma EQUIVOCADA. Ahora resuelve la
-   * estructura REAL vía `fetchCanonicalStructure` — mismo patrón que
-   * `app/api/ai/propose-progression/route.ts` ya aplicó para el block
-   * objetivo. Los 4 tests siguientes cubren sus 3 pasos + el fallback.
+   * estructura REAL vía `fetchCanonicalStructure`. Los 4 tests siguientes cubren sus 3 pasos + el fallback.
    */
   it("P0 fix: usa la estructura REAL del canónico de la familia, no workout_blocks.structure", async () => {
     const degenerateStructure = {

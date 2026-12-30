@@ -11,7 +11,7 @@
  * no el componente cliente: cubre tanto el camino feliz (columna desplegada)
  * como el defensivo (42703, columna aún sin desplegar — mismo patrón
  * `isMissingColumnError` que el resto del repo, ver
- * lib/periodization/validation-queue.ts).
+ * lib/errores-de-esquema.ts).
  *
  * Estrategia de test: MISMO patrón que create-periodization-distance-band.test.ts
  * (mock de next/cache + cliente Supabase falso inyectado por

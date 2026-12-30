@@ -11,7 +11,7 @@
  * lib/periodization/plan-templates.ts — puras, testeadas sin BD — y los
  * schemas en lib/schemas/plan-templates.ts.
  *
- * DEPLOY-GATED (criterio `isMissingRelationError`, lib/periodization/validation-queue.ts): este código llega a
+ * DEPLOY-GATED (criterio `isMissingRelationError`, lib/errores-de-esquema.ts): este código llega a
  * producción ANTES de aplicar la migración 20260803120000, así que:
  *  - `listMyPlanTemplates` / `planTemplatesFeatureAvailable` con la tabla
  *    ausente (42P01/PGRST205) → null/false: la UI OCULTA la feature entera

@@ -235,7 +235,7 @@ pueden ser para series cortas de más de Z4.»* En `8x50 Z6` quitar 25 m es un e
 
 **Lo que NO dijo.** El `N1 ≈ 30-40 % del volumen de N10` que usan nuestros prompts sigue
 siendo **heurística de ingeniería**, no doctrina suya: confirmó el escalonado y las dos
-mecánicas de bajada, no una fracción concreta. Está etiquetado como tal en los tres prompts.
+mecánicas de bajada, no una fracción concreta. Está etiquetado como tal en los prompts.
 
 **Dónde vive esta regla en el código.**
 
@@ -243,7 +243,6 @@ mecánicas de bajada, no una fracción concreta. Está etiquetado como tal en lo
 |---|---|
 | `lib/ai/catalog-generators.ts` (`COLUMN_SYSTEM`) | columna N1..N9 del catálogo |
 | `lib/ai/library-agent-prompt.ts` | copiloto de biblioteca (familias) |
-| `app/api/ai/propose-progression/route.ts` | regla de progresión de familia; N3 además **en el schema Zod** (múltiplos de 25 en `base`/`increment` cuando `dimension = "distance_m"` y la disciplina es natación) |
 
 ---
 

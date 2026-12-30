@@ -24,9 +24,8 @@ import type { AssignmentRow, SuggestedWorkout } from "@/lib/periodization/querie
  *
  * Este módulo NO lleva `"use client"` ni `"server-only"` — es plano,
  * importable tanto desde el Client Component que monta el `<DndContext>`
- * como desde sus tests (vitest, sin DOM/dnd-kit real). Mismo patrón que
- * `lib/periodization/validation-queue.ts` (ver ese fichero para el porqué de
- * mantener la lógica pura separada de `"use client"`/`"use server"` — un
+ * como desde sus tests (vitest, sin DOM/dnd-kit real). La lógica
+ * pura va separada de `"use client"`/`"use server"` (un
  * módulo `"use client"` convierte TODOS sus exports en client references,
  * incluso funciones puras sin hooks/DOM).
  */
