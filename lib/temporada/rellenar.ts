@@ -66,17 +66,23 @@ export type OrigenDeRellenar = "semana_tipo" | "copiar" | "foto" | "ia";
 
 /**
  * Los orígenes del panel, en su orden. El grupo no tiene Foto ni IA (los dos
- * motores son de un atleta: sus zonas y su forma); «Copiar otra semana» pide
- * una semana de antes con sesiones. PURA.
+ * motores son de un atleta: sus zonas y su forma); la Foto pide además que la
+ * semana tenga objetivos de zona: sin ellos el motor se niega, así que no se
+ * ofrece. «Copiar otra semana» pide una semana de antes con sesiones. PURA.
  */
 export function origenesDeRellenar(args: {
   dueno: "atleta" | "grupo";
   semanaTipo: OrigenDeLaSemanaTipo;
   anteriorConSesiones: boolean;
+  /** ¿Puede el motor de zonas con esta semana? (`fetchSemanasQueSePuedenCompletar`). */
+  puedeCompletar: boolean;
 }): OrigenDeRellenar[] {
   const out: OrigenDeRellenar[] = [];
   if (args.semanaTipo.de !== "ninguna") out.push("semana_tipo");
   if (args.anteriorConSesiones) out.push("copiar");
-  if (args.dueno === "atleta") out.push("foto", "ia");
+  if (args.dueno === "atleta") {
+    if (args.puedeCompletar) out.push("foto");
+    out.push("ia");
+  }
   return out;
 }

@@ -64,8 +64,12 @@ describe("origenDeLaSemanaTipo", () => {
 describe("origenesDeRellenar", () => {
   const tipo = { de: "bloque" as const, texto: "" };
   it("atleta: los cuatro; grupo: sin Foto ni IA", () => {
-    expect(origenesDeRellenar({ dueno: "atleta", semanaTipo: tipo, anteriorConSesiones: true })).toEqual(["semana_tipo", "copiar", "foto", "ia"]);
-    expect(origenesDeRellenar({ dueno: "grupo", semanaTipo: tipo, anteriorConSesiones: false })).toEqual(["semana_tipo"]);
-    expect(origenesDeRellenar({ dueno: "grupo", semanaTipo: { de: "ninguna", texto: "" }, anteriorConSesiones: false })).toEqual([]);
+    expect(origenesDeRellenar({ dueno: "atleta", semanaTipo: tipo, anteriorConSesiones: true, puedeCompletar: true })).toEqual(["semana_tipo", "copiar", "foto", "ia"]);
+    expect(origenesDeRellenar({ dueno: "grupo", semanaTipo: tipo, anteriorConSesiones: false, puedeCompletar: true })).toEqual(["semana_tipo"]);
+    expect(origenesDeRellenar({ dueno: "grupo", semanaTipo: { de: "ninguna", texto: "" }, anteriorConSesiones: false, puedeCompletar: true })).toEqual([]);
+  });
+
+  it("atleta sin objetivos de zona en la semana: sin Foto", () => {
+    expect(origenesDeRellenar({ dueno: "atleta", semanaTipo: tipo, anteriorConSesiones: true, puedeCompletar: false })).toEqual(["semana_tipo", "copiar", "ia"]);
   });
 });

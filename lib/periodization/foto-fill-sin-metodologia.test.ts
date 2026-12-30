@@ -1,17 +1,16 @@
 /**
- * «Rellenar foto» en un plan SIN metodología: se niega (no hay % por zona que
- * repartir) y tiene que decir DÓNDE se arregla. El formulario de «Nueva
- * periodización» deja crear el plan con «Sin metodología», así que es lo
- * primero que se encuentra quien empieza: en el barrido funcional del 13-oct
- * el mensaje decía qué faltaba pero no dónde ponerlo.
+ * El motor de la Foto en un plan SIN objetivos de zona: se niega (no hay % por
+ * zona que repartir) y dice qué falta, sin mandar a botones que ya no existen
+ * («Editar» en la cabecera del plan salió con su pantalla; 30-dic-2026).
+ * Si la lectura FALLA, dice que no ha podido leerlos: no es lo mismo que no haya.
  */
 import { describe, it, expect } from "vitest";
 
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 import { makeFakeSupabase } from "./test-helpers/fake-supabase";
 
-describe("fillFotoGridCore sin metodología", () => {
-  it("se niega y dice dónde asignarla («Editar»)", async () => {
+describe("fillFotoGridCore sin objetivos de zona", () => {
+  const rellenar = (fallaLaLectura: boolean) => {
     const tables = {
       periodizations: [{ id: "P1", athlete_id: "AT1" }],
       athletes: [{ id: "AT1", weekly_hours_target: 8, available_days: [1, 2, 3, 4, 5, 6] }],
@@ -32,12 +31,26 @@ describe("fillFotoGridCore sin metodología", () => {
     };
     const client = makeFakeSupabase(tables, {
       withoutMethods: ["update", "neq", "not", "gte", "range", "single"],
+      errorFor: ({ table }) => (fallaLaLectura && table === "microcycle_zone_targets" ? { code: "57014", message: "timeout" } : null),
     }).client as unknown as SupabaseLike;
-    const r = await fillFotoGridCore(client, "P1", "fill-empty");
+    return fillFotoGridCore(client, "P1", "fill-empty");
+  };
+
+  it("se niega y dice qué falta, sin mandar a «Editar» ni a «Rellenar foto»", async () => {
+    const r = await rellenar(false);
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.error).toContain("No hay objetivos de zona");
-      expect(r.error).toMatch(/«Editar»/);
+      expect(r.error).not.toMatch(/Editar|Rellenar foto|cabecera/);
+    }
+  });
+
+  it("si la lectura falla, no dice que no hay", async () => {
+    const r = await rellenar(true);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).not.toContain("No hay objetivos de zona");
+      expect(r.error).toContain("No he podido leer los objetivos de zona");
     }
   });
 });

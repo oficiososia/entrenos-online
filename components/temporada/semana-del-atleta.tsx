@@ -54,6 +54,8 @@ export interface SemanaDelAtletaProps {
   hoy: string;
   /** De dónde sale su semana tipo (lib/temporada/rellenar.ts). */
   semanaTipo: OrigenDeLaSemanaTipo;
+  /** Semanas con objetivos de zona: las únicas en las que se ofrece la Foto (`fetchSemanasQueSePuedenCompletar`). */
+  semanasQueSePuedenCompletar: readonly string[];
 }
 
 export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
@@ -99,6 +101,7 @@ export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
               bloque={props.bloque}
               semanaTipo={props.semanaTipo}
               copiar={props.anterior ? { anterior: props.anterior, todas } : null}
+              puedeCompletar={props.semanasQueSePuedenCompletar.includes(microciclo.id)}
             />
           </div>
         ) : null}

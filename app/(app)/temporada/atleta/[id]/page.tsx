@@ -170,6 +170,7 @@ export default async function TemporadaDelAtletaPropiaPage({
             anterior={anterior}
             hoy={semanas.hoy}
             semanaTipo={semanaTipo}
+            semanasQueSePuedenCompletar={semanas.semanasQueSePuedenCompletar}
           />
           {propuestas.length > 0 ? <PeriodizationProposalsPanel proposals={propuestas} /> : null}
           <UltimosCambiosDeLaTemporada planId={plan.id} />

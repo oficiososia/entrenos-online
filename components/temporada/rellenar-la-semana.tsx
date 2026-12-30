@@ -10,7 +10,7 @@
  *   · Copiar otra semana → `DuplicateWeekDialog` desde la de antes, con
  *     «Progresar» (atleta; el grupo tiene su «Duplicar semana» en la cabecera);
  *   · Foto → `completarSemana` (motor de zonas: solo los días libres, sin
- *     tocar lo que hay);
+ *     tocar lo que hay), solo si la semana tiene objetivos de zona;
  *   · IA → `requestGenerateWeek`: deja PROPUESTAS que no tocan el calendario
  *     hasta aceptarlas en el panel de propuestas de la página.
  *
@@ -49,6 +49,8 @@ export interface RellenarLaSemanaProps {
   copiar?: { anterior: { id: string; week_start: string; sesiones: number }; todas: Array<{ id: string; week_start: string }> } | null;
   /** Para «Últimos cambios»: «Ana · Semana 4». */
   donde?: string | null;
+  /** Atleta: la semana tiene objetivos de zona y la Foto puede con ella. Sin esto, la Foto no se enseña. */
+  puedeCompletar?: boolean;
 }
 
 export function RellenarLaSemana(props: RellenarLaSemanaProps) {
@@ -56,6 +58,7 @@ export function RellenarLaSemana(props: RellenarLaSemanaProps) {
     dueno: props.dueno,
     semanaTipo: props.semanaTipo,
     anteriorConSesiones: Boolean(props.copiar && props.copiar.anterior.sesiones > 0),
+    puedeCompletar: props.puedeCompletar ?? false,
   });
   if (origenes.length === 0) return null;
   // La temporada de un grupo vive en sus huecos: su instantánea queda por diseñar.

@@ -738,10 +738,15 @@ export async function fillFotoGridCore(
   }
 
   // 2. Per-zone % targets (the methodology).
-  const { data: ztRows } = await supabase
+  const { data: ztRows, error: ztErr } = await supabase
     .from("microcycle_zone_targets")
     .select("microcycle_id, zone_code, target_pct")
     .in("microcycle_id", microIds);
+  if (ztErr) {
+    // No poder leerlos no es que no los haya.
+    console.error("[fillFotoGridCore] objetivos de zona:", ztErr.message);
+    return { ok: false, error: "No he podido leer los objetivos de zona del plan. Vuelve a intentarlo." };
+  }
   const zoneTargetsByMicro = new Map<string, Array<{ zone_code: string; target_pct: number }>>();
   for (const r of (ztRows ?? []) as Array<{ microcycle_id: string; zone_code: string; target_pct: number }>) {
     const arr = zoneTargetsByMicro.get(r.microcycle_id) ?? [];
@@ -751,9 +756,7 @@ export async function fillFotoGridCore(
   if (zoneTargetsByMicro.size === 0) {
     return {
       ok: false,
-      error:
-        "No hay objetivos de zona (%): el plan necesita una metodología con plantilla de zonas para poder repartir. " +
-        "Asígnasela en «Editar» (cabecera del plan) y vuelve a pulsar «Rellenar foto».",
+      error: "No hay objetivos de zona (%) en este plan: sin ellos el motor no puede repartir los entrenos.",
     };
   }
 
