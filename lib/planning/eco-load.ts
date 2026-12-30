@@ -3,12 +3,12 @@
  *
  * Funciones PURAS (sin DB ni red) que agregan la carga ECO de una semana
  * completa, desglosada por disciplina y por zona. Amplía las primitivas de
- * zone-distribution.ts para el nivel de semana / comparativa ECO-vs-horas.
+ * zone-distribution.ts para el nivel de semana.
  *
  * El modelo ECO pondera la carga REAL de estrés fisiológico distinto al reparto
  * de horas: 1h carrera (factor 1.0) equivale a 2h ciclismo (factor 0.5). Esto
  * hace que una semana con mucha bici y poca carrera tenga un reparto de horas
- * muy diferente al reparto de ECO — algo que estas funciones evidencian.
+ * muy diferente al reparto de ECO.
  *
  * Referencia: ver scripts/cejuela-doc.md + lib/planning/zone-distribution.ts.
  */
@@ -16,7 +16,6 @@
 import {
   zoneDistributionFromStructure,
   zoneSecondsScaled,
-  ecoLoad,
 } from "@/lib/planning/zone-distribution"
 import { ECO_DISCIPLINE_FACTOR, ECO_ZONE_VALUE } from "@/lib/planning/doctrina-carga"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
@@ -55,14 +54,6 @@ function sessionZoneSeconds(session: EcoSession): Record<string, number> {
   return dist.bySeconds
 }
 
-/** Segundos totales de una sesión (duración real si se da, si no la intrínseca). */
-function sessionTotalSeconds(session: EcoSession): number {
-  if (session.plannedDurationSeconds != null && session.plannedDurationSeconds > 0) {
-    return session.plannedDurationSeconds
-  }
-  return zoneDistributionFromStructure(session.structure, session.fallbackZone).totalSeconds
-}
-
 /** ECO a partir de un reparto de segundos por zona + factor de disciplina. */
 function ecoFromZoneSeconds(
   zoneSeconds: Record<string, number>,
@@ -86,39 +77,9 @@ export interface WeeklyEcoResult {
   byZone: Record<string, number>
 }
 
-/** Resultado de la comparativa ECO vs horas por disciplina. */
-export interface EcoVsHoursResult {
-  /** Reparto porcentual de HORAS por disciplina (0–100). */
-  hourShare: Record<string, number>
-  /** Reparto porcentual de CARGA ECO por disciplina (0–100). */
-  ecoShare: Record<string, number>
-  /** ECO absoluto por disciplina. */
-  ecoByDiscipline: Record<string, number>
-  /** Segundos totales por disciplina. */
-  secondsByDiscipline: Record<string, number>
-}
-
 /* -------------------------------------------------------------------------- */
 /* Funciones públicas                                                           */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Helper: carga ECO de una sesión individual.
- *
- * Computa la distribución de tiempo-en-zona y la multiplica por el valor de
- * zona y el factor de disciplina.
- *
- * @returns ECO de la sesión (entero redondeado), o 0 si la estructura es nula.
- */
-export function ecoForStructure(
-  structure: WorkoutStructure | null | undefined,
-  disciplineCode: string | null | undefined,
-  fallbackZone?: string | null,
-): number {
-  if (!structure) return 0
-  const dist = zoneDistributionFromStructure(structure, fallbackZone)
-  return ecoLoad(dist, disciplineCode)
-}
 
 /**
  * Carga ECO total de una semana de entrenamiento.
@@ -158,28 +119,6 @@ export function weeklyEcoLoad(sessions: EcoSession[]): WeeklyEcoResult {
   }
 
   return { totalEco, byDiscipline, byZone: byZoneRounded }
-}
-
-/**
- * Porcentaje de carga ECO por disciplina (0–100).
- *
- * El reparto por ECO difiere del reparto por horas porque la disciplina importa:
- * 1h carrera pesa el doble que 1h en bici. Esta función hace explícita esa
- * ponderación para mostrarla en el dashboard del entrenador.
- *
- * @param byDiscipline Record de ECO absoluto por disciplina (de weeklyEcoLoad).
- * @returns Record<string, number> con el % de ECO por disciplina (suma ≈ 100).
- */
-export function ecoDisciplineShare(
-  byDiscipline: Record<string, number>,
-): Record<string, number> {
-  const total = Object.values(byDiscipline).reduce((a, b) => a + b, 0)
-  if (total <= 0) return {}
-  const share: Record<string, number> = {}
-  for (const [disc, eco] of Object.entries(byDiscipline)) {
-    share[disc] = (eco / total) * 100
-  }
-  return share
 }
 
 /* -------------------------------------------------------------------------- */
@@ -261,53 +200,4 @@ export function plannedEcoFromZonePct(
   }
 
   return { totalEco: Math.round(totalEco), byDiscipline, byZone };
-}
-
-/**
- * Contraste ECO vs. horas por disciplina.
- *
- * Computa en paralelo el reparto de HORAS y el reparto de CARGA ECO por
- * disciplina, evidenciando que el ECO pondera distinto:
- * - Por horas: 3h bici domina sobre 1h carrera (75% bici / 25% carrera).
- * - Por ECO: 3h bici × 0.5 = X, 1h carrera × 1.0 = Y → los pesos se invierten.
- *
- * @param sessions Array de sesiones de la semana.
- * @returns { hourShare, ecoShare, ecoByDiscipline, secondsByDiscipline }
- */
-export function compareEcoVsHours(sessions: EcoSession[]): EcoVsHoursResult {
-  const secondsByDiscipline: Record<string, number> = {}
-  const ecoByDiscipline: Record<string, number> = {}
-
-  for (const session of sessions) {
-    const discipline = session.disciplineCode ?? "unknown"
-
-    // Horas: duración real de la sesión (o la intrínseca de la estructura)
-    secondsByDiscipline[discipline] =
-      (secondsByDiscipline[discipline] ?? 0) + sessionTotalSeconds(session)
-
-    // ECO de esta sesión
-    const sessionEco = ecoFromZoneSeconds(sessionZoneSeconds(session), session.disciplineCode)
-    ecoByDiscipline[discipline] = (ecoByDiscipline[discipline] ?? 0) + sessionEco
-  }
-
-  // Calcular repartos porcentuales
-  const totalSeconds = Object.values(secondsByDiscipline).reduce((a, b) => a + b, 0)
-  const totalEco = Object.values(ecoByDiscipline).reduce((a, b) => a + b, 0)
-
-  const hourShare: Record<string, number> = {}
-  const ecoShare: Record<string, number> = {}
-
-  if (totalSeconds > 0) {
-    for (const [disc, seconds] of Object.entries(secondsByDiscipline)) {
-      hourShare[disc] = (seconds / totalSeconds) * 100
-    }
-  }
-
-  if (totalEco > 0) {
-    for (const [disc, eco] of Object.entries(ecoByDiscipline)) {
-      ecoShare[disc] = (eco / totalEco) * 100
-    }
-  }
-
-  return { hourShare, ecoShare, ecoByDiscipline, secondsByDiscipline }
 }

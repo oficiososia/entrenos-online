@@ -7,15 +7,13 @@
  * Fixture base — plan contiguo canónico, como los emite
  * buildAnchoredDefaultMacro (next.start = prev.end + 1, bloques de semanas
  * exactas, alineado a lunes): base 4s → específico 4s → pico 2s → descarga 1s
- * a partir del lunes 2026-01-05 (mismo lunes que usa
- * mesocycle-structure.test.ts).
+ * a partir del lunes 2026-01-05.
  */
 
 import { describe, expect, it } from "vitest";
 
 import { periodizationCreateSchema } from "@/lib/schemas";
 
-import { shiftIso } from "./mesocycle-structure";
 import {
   MAX_TEMPLATE_BLOCKS,
   MAX_TEMPLATE_BLOCK_WEEKS,
@@ -28,6 +26,7 @@ import {
   type SourceMesoForTemplate,
   type TemplateForDraft,
 } from "./plan-templates";
+import { shiftIso } from "./utils";
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                   */
@@ -193,7 +192,6 @@ describe("planToTemplate", () => {
   });
 
   it("ordena por fechas (orden VISUAL), no por order_index", () => {
-    // Mismo criterio que sortByVisualOrder en mesocycle-structure.ts:
     // order_index puede estar des-canonizado en BD.
     const plan = canonicalPlan();
     plan.mesocycles = [

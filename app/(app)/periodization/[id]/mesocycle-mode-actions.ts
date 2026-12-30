@@ -59,7 +59,7 @@ export type LimiterDisciplineOption = "natacion" | "ciclismo" | "carrera";
 // BLOCK_MODES (block-modes.ts) y Discipline (discipline-volume.ts) son 4/3
 // literales cerrados -- si cambian alli, este schema debe actualizarse a
 // mano. Mismo criterio que dialValuesSchema en dial-actions.ts, que tampoco
-// deriva el schema de DIAL_NAMES dinamicamente.
+// deriva el schema del tipo DialName.
 const blockModeSchema = z.enum(["base", "calidad", "descarga", "afinamiento"]).nullable();
 const limiterDisciplineSchema = z.enum(["natacion", "ciclismo", "carrera"]).nullable();
 // Objetivo de bloque (G7 Fase 1): frase libre del coach, <=500 chars (calza con
@@ -109,7 +109,7 @@ export interface MesocycleModeOption {
    * Código REAL de `training_phases` (base/especifico/pico/descarga/
    * transicion, u otro catálogo). Fusión "Objetivo del bloque": alimenta la
    * SUGERENCIA por fase (NOTE_BY_PHASE, lib/periodization/
-   * build-default-macro.ts) que MesocycleModeEditor pinta como placeholder
+   * phase-map.ts) que MesocycleModeEditor pinta como placeholder
    * cuando `coach_block_objective` está vacío. Opcional/nullable — un fixture
    * o fallback sin este dato simplemente no ofrece sugerencia.
    */

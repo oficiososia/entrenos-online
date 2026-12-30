@@ -76,9 +76,9 @@ Nada de lo que sigue se entiende sin esto. Medido contra el código a 2026-10-11
    entrenador con `escribirCambiosDeBloques`, sin metodología ni objetivos de
    zona sembrados. El alta anterior, hoy sin llamante:
    `createPeriodization` (`app/(app)/periodization/actions.ts:240`):
-   estructura de mesociclos (`lib/methodologies/propose-structure.ts`, o
-   `lib/periodization/build-default-macro.ts` sin metodología; el taper sale de
-   `taperWeeksForEvent`), objetivos de bloque (`proposeBlockObjectives`) y
+   estructura de mesociclos (la que trae la plantilla; los dos constructores,
+   `propose-structure.ts` y `build-default-macro.ts`, se retiraron en diciembre
+   de 2026), objetivos de bloque (`proposeBlockObjectives`) y
    objetivos de zona (`seedMicrocycleZoneTargets`,
    `lib/methodologies/seed-zone-targets.ts`). Sus dos puntos con LLM —refinar
    la estructura y sugerir metodología— se retiraron con el alta conversacional.
@@ -280,8 +280,8 @@ un mesociclo. Valores: `4+1 | 3+1 | 2+1 | 1+1 | custom`.
 agente que lea el doc y consulte `mesocycles.loading_pattern` obtiene `"3+1"` y
 lo interpreta como «piramidal». Ver §1.6 C1.
 
-**Estado real de la columna (importante).** **HOY es decorativa.** Se calcula
-(`build-default-macro.ts:131`), se copia en plantillas
+**Estado real de la columna (importante).** **HOY es decorativa.** La
+calculaba `build-default-macro.ts` (retirado el 30-dic-2026), se copia en plantillas
 (`plan-templates.ts:128,183`), `foto-fill-core.ts:222` la **selecciona de la
 BD**… y `resolveWeekPlansByMicrocycle` solo acepta `{id, phase}`
 (`mesocycle-progression.ts:290-292`). La cadencia real la fija la **fase**
@@ -748,7 +748,7 @@ limitador solo mueve **frecuencia**. Eso era verdad en junio.
 | `equipment_profile` (días de piscina) | **Sí** | `assign-strength-sessions.ts:223,239` |
 | CTL de hoy (al vuelo, `ctlAnclaDeHoy`; la columna `current_ctl` se retiró el 2026-10-11) | **Sí**, pero solo como cap de rampa y una vez | `foto-fill-core.ts` → `lib/periodization/ctl-de-hoy.ts` |
 | `birthdate` (edad) | **NO** — la leía el macro-pipeline retirado; hoy solo el copiloto y la proyección ATP | `lib/ai/tools.ts`, `lib/planning/fetch-proyeccion-atp.ts` |
-| **`recovery_cycle_weeks`** | **Sí** desde 2026-08-21 — cadencia de descargas Y troceado | `ciclo-de-recuperacion.ts` → `mesocycle-progression.ts` + `build-default-macro.ts` |
+| **`recovery_cycle_weeks`** | **Sí** desde 2026-08-21 — cadencia de descargas (el troceado se retiró el 30-dic-2026) | `ciclo-de-recuperacion.ts` → `mesocycle-progression.ts` |
 | **`current_fitness_level`** | **NO** — y se pinta | `:291` |
 | **`athletes.modality`** | **Sí** desde 2026-08-29 — manda la ficha | `lib/periodization/modalidad.ts` → `seed-plan-volume-core.ts`, `foto-fill-core.ts` (§1.6 C4) |
 | **`athlete_physiology` entera** | **NO** — cero lectores en `lib/periodization/` | — |
@@ -773,11 +773,12 @@ mismo vocabulario que `loading_pattern`.
 `periodizations.recovery_cycle_weeks_override` (con escritor desde 2026-08-21:
 `upsertRecoveryCycleOverride`, `foto-actions.ts`) gana al campo del atleta, y
 sin ninguno el motor hace lo de siempre (la fase decide, null = HOY bit a bit).
-Muerde en las DOS mitades: la ondulación (`mesocycleWeekPlan`, opción
+Muerde en la ondulación (`mesocycleWeekPlan`, opción
 `cicloSemanasDeCarga` — la regla de resolución cuando el bloque no es múltiplo
 del ciclo está en el docblock de `cicloBlockSlots`: cede el CICLO, nunca el
-bloque ni su REC de cierre) y el troceado (`idealBlockWeeks` en
-`build-default-macro.ts` + `nudgeWeeksTowardCycle` en `propose-structure.ts`).
+bloque ni su REC de cierre). El troceado del macro por defecto
+(`idealBlockWeeks`, `nudgeWeeksTowardCycle`) se retiró en diciembre de 2026: la
+duración de cada bloque la pone el entrenador en el mapa.
 La cabecera del plan pinta ahora el valor RESUELTO con su origen
 (`CicloRecuperacionField`).
 
@@ -957,7 +958,7 @@ que uno que no existe.
 |---|---|---|
 | **A1** | Todo microciclo pertenece a un mesociclo, y todo mesociclo a un macrociclo | ✅ FK + CASCADE en BD |
 | **A2** | `week_start` es siempre lunes ISO y único por mesociclo | ✅ UNIQUE en BD + `getISOWeekStart` (`utils.ts`) |
-| **A3** | Los mesociclos cubren `[start_date, end_date]` sin solapes ni huecos, con `order_index` contiguo | ⚠️ **parcial**: garantizado al construir (`propose-structure.ts:442`) y al insertar/borrar (`mesocycle-structure.ts`); ningún chequeo global lo re-verifica |
+| **A3** | Los mesociclos cubren `[start_date, end_date]` sin solapes ni huecos, con `order_index` contiguo | ⚠️ **parcial**: los bloques los cambia el mapa (`mapa-temporada/borrador.ts` → `escribir-cambios.ts`); ningún chequeo global lo re-verifica |
 | **A4** | La suma de semanas de los mesociclos = semanas del plan | ⚠️ **parcial**: por construcción, no re-verificado tras editar |
 | **A5** | El taper **nunca** deja menos de `MIN_LOAD_WEEKS` de carga | ✅ `event-windows.ts:352` (`while (weeks > 0 && plan_weeks - weeks < MIN_LOAD_WEEKS) weeks--`) |
 | **A6** | Prioridad C ⇒ **cero** semanas de taper (train-through) | ✅ `event-windows.ts:331` + aviso `sin_taper_train_through` |
@@ -1140,14 +1141,15 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | Semanas libres tras E2, metodología, fases disponibles |
 | **Decide** | Cuántos mesociclos, con qué fase cada uno, de qué duración |
 | **Doctrina** | `RATIOS[metodología]` (`propose-structure.ts:81`) reparte `base/build/peak` sobre lo que deja el taper. Ejemplo: friel `{0,60 / 0,25 / 0,08}`, threshold `{0,30 / 0,45 / 0,17}` |
-| **Dónde** | `buildMesocycleStructure` (`propose-structure.ts:734`) → `proposeMesocycleStructure` (`:442`); sin metodología, `buildAnchoredDefaultMacro` (`build-default-macro.ts:354`) |
+| **Dónde** | `buildMesocycleStructure` (`propose-structure.ts:734`) → `proposeMesocycleStructure` (`:442`); sin metodología, `buildAnchoredDefaultMacro`. **Retirados en diciembre de 2026**: hoy los bloques los pone el entrenador en el mapa |
 | **Queda libre** | **Mucho.** El coach puede refinar la estructura con IA (`POST /api/ai/refine-mesocycles`, el **único** punto donde entra un LLM en el alta), insertar/borrar/reordenar mesociclos, o cambiar sus fechas |
 | **Dato del atleta** | `recovery_cycle_weeks` (desde 2026-08-21, ver el aviso de abajo). Fuera de eso, **este escalón no sabe nada de la persona salvo su evento** |
 
-> **`recovery_cycle_weeks` entra aquí desde 2026-08-21.** El troceado partía el
+> **`recovery_cycle_weeks` entró aquí del 2026-08-21 a diciembre de 2026** (el
+> troceado se retiró con el macro por defecto). El troceado partía el
 > plan en bloques de ~4 semanas antes de que existiera ningún patrón; ahora, con
 > ciclo del atleta, el divisor es el múltiplo de N+1 más cercano a 4
-> (`idealBlockWeeks`, `build-default-macro.ts`) y el reparto por RATIOS se
+> (`idealBlockWeeks`) y el reparto por RATIOS se
 > empuja ±1 hacia múltiplos del ciclo (`nudgeWeeksTowardCycle`,
 > `propose-structure.ts`): un coach que descarga cada 3 recibe trozos donde el
 > 3+1 cabe entero. Sin ciclo declarado, el troceado de siempre, bit a bit.
@@ -1558,9 +1560,9 @@ de la descarga; «3» es el patrón `3+1` (bloque de 4). Coherente con
   **cede el ciclo, nunca el bloque ni su REC de cierre** (docblock de
   `cicloBlockSlots`; estiramiento máximo configurable,
   `CICLO_ESTIRAMIENTO_MAX`).
-- **Troceado** — `idealBlockWeeks` (`build-default-macro.ts`) y
-  `nudgeWeeksTowardCycle` (`propose-structure.ts`) empujan los bloques hacia
-  múltiplos de N+1, desde los dos diálogos de alta.
+- **Troceado** — retirado en diciembre de 2026 con el macro por defecto
+  (`idealBlockWeeks`, `nudgeWeeksTowardCycle`): empujaba los bloques hacia
+  múltiplos de N+1 desde los dos diálogos de alta.
 
 Con el campo a null, TODO es idéntico a antes bit a bit (demostrado por test y
 por mutación). El override por plan (`recovery_cycle_weeks_override`) estrenó

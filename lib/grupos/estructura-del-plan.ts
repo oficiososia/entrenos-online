@@ -2,12 +2,10 @@
  * estructura-del-plan.ts — los BLOQUES y SEMANAS del plan del grupo (y de la
  * copia que recibe un atleta que no tiene plan). Puro: sin BD, sin reloj.
  *
- * No hay un constructor nuevo: la estructura sale de `buildDefaultMacro`
- * (build-default-macro.ts, la misma doctrina base → específico → pico →
- * descarga, con el taper por la prioridad y la distancia de la carrera) y el
- * tipo de cada semana (carga / impacto / descarga) de
- * `resolveWeekPlansByMicrocycle` con el CICLO del grupo — exactamente lo que
- * hace el motor con el de un atleta.
+ * Los bloques los pone el entrenador en el mapa de temporada; el tipo de cada
+ * semana (carga / impacto / descarga) sale de `resolveWeekPlansByMicrocycle`
+ * con el CICLO del grupo — exactamente lo que hace el motor con el de un
+ * atleta.
  *
  * Para el atleta que recibe el plan (D7): la MISMA estructura (mismos bloques
  * y semanas que el grupo), con el tipo de semana calculado con SU ciclo si
@@ -17,23 +15,13 @@
  * Lo llama `plan-del-grupo-escritura.ts`.
  */
 
-import { buildDefaultMacro, type EventTier } from "@/lib/periodization/build-default-macro";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
 import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-factors";
-import { formatDate, getISOWeekStart, parseDate, shiftIso } from "@/lib/periodization/utils";
+import { formatDate, getISOWeekStart, parseDate } from "@/lib/periodization/utils";
 
-/** training_phases.id → code canónicos (los mismos que `buildDefaultMacro`). */
+/** training_phases.id → code canónicos. */
 const CODIGO_DE_FASE: Record<number, string> = { 1: "base", 2: "especifico", 3: "pico", 4: "descarga" };
-
-/**
- * El `training_phases.code` de un `phase_id` de `buildDefaultMacro` (1..4).
- * `null` para cualquier otro id: quien tenga la fila de BD usa su `code`. Lo
- * usa la propuesta de bloques del mapa de temporada (mapa-temporada/borrador.ts).
- */
-export function codigoDeFaseDelMacro(phaseId: number): string | null {
-  return CODIGO_DE_FASE[phaseId] ?? null;
-}
 
 export interface BloqueDelPlan {
   phase_id: number;
@@ -57,7 +45,6 @@ export interface EstructuraDelPlan {
   semanas: SemanaDelPlan[];
 }
 
-export const SEMANAS_MIN = 2;
 export const SEMANAS_MAX = 52;
 
 /** El lunes de la semana de `iso`. PURA. */
@@ -99,46 +86,6 @@ export function tiposDeLasSemanasGuardadas(
     ciclo,
   );
   return semanas.map((s, i) => s.microcycle_type ?? derivados[i] ?? null);
-}
-
-/**
- * La estructura del plan del grupo: `semanas` semanas desde `inicioLunes`, con
- * la carrera (distancia y prioridad) si la hay, y el ciclo del grupo. PURA.
- */
-export function estructuraDelPlanDelGrupo(args: {
-  inicioLunes: string;
-  semanas: number;
-  distancia?: string | null;
-  prioridad?: EventTier;
-  ciclo?: number | null;
-  /** Días de afinamiento fijados en la carrera (null = por prioridad y distancia). */
-  diasAfinamiento?: number | null;
-}): EstructuraDelPlan {
-  const n = Math.min(SEMANAS_MAX, Math.max(SEMANAS_MIN, Math.floor(args.semanas)));
-  const bloques = buildDefaultMacro({
-    startMonday: args.inicioLunes,
-    weeks: n,
-    distance: args.distancia ?? null,
-    tier: args.prioridad ?? "A",
-    recoveryCycleWeeks: args.ciclo ?? null,
-    taperDays: args.diasAfinamiento ?? null,
-  });
-  const semanas: SemanaDelPlan[] = [];
-  bloques.forEach((b, i) => {
-    for (let ws = b.start_date; ws <= b.end_date; ws = shiftIso(ws, 7)) {
-      semanas.push({ bloque: i, week_start: ws, microcycle_type: null });
-    }
-  });
-  const tipos = tiposDeSemana(bloques, semanas, args.ciclo ?? null);
-  semanas.forEach((s, i) => {
-    s.microcycle_type = tipos[i] ?? null;
-  });
-  return {
-    start_date: args.inicioLunes,
-    end_date: shiftIso(args.inicioLunes, n * 7 - 1),
-    bloques,
-    semanas,
-  };
 }
 
 /**

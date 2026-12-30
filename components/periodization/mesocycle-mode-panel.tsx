@@ -57,7 +57,7 @@ import {
   type LimiterDisciplineOption,
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
-import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
+import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/phase-map";
 import { isZoneCode } from "@/lib/workouts/codigos";
 
 /**
@@ -144,7 +144,7 @@ const GENERIC_OBJECTIVE_PLACEHOLDER =
  * Sugerencia de arranque por fase (fusión "Objetivo del bloque", docs/specs
  * pendiente de archivar): antes del cambio, esta MISMA frase se escribía sola
  * en `mesocycles.notes` al crear el plan — el coach nunca la escribió, era
- * texto de plantilla (NOTE_BY_PHASE, lib/periodization/build-default-macro.ts)
+ * texto de plantilla (NOTE_BY_PHASE, lib/periodization/phase-map.ts)
  * disfrazado de dato guardado. Ahora solo se SUGIERE como placeholder nativo
  * del Textarea (gris, desaparece en cuanto el coach escribe) — nunca se
  * guarda por sí sola. Cuando `phase_code` no coincide con ninguno de los 5

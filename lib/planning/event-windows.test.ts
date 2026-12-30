@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   computeEventWindow,
   taperWeeksForEvent,
-  validateEventLabeling,
   type EventDistance,
 } from "@/lib/planning/event-windows";
 
@@ -572,193 +571,6 @@ describe("computeEventWindow — C scaling según distancia", () => {
   });
 });
 
-describe("validateEventLabeling — warnings", () => {
-  it("A + cualquier distancia → [] (sin warnings)", () => {
-    const distances: EventDistance[] = [
-      "sprint",
-      "olympic",
-      "70.3",
-      "ironman",
-      "half_marathon",
-      "marathon",
-      "5k",
-      "10k",
-      "ultra",
-      "custom",
-    ];
-    for (const distance of distances) {
-      const result = validateEventLabeling({ priority: "A", distance });
-      expect(result).toEqual([]);
-    }
-  });
-
-  it("B + sprint → [] (OK)", () => {
-    expect(validateEventLabeling({ priority: "B", distance: "sprint" })).toEqual(
-      [],
-    );
-  });
-
-  it("B + olympic → [] (OK)", () => {
-    expect(
-      validateEventLabeling({ priority: "B", distance: "olympic" }),
-    ).toEqual([]);
-  });
-
-  it("B + 10k → [] (OK)", () => {
-    expect(validateEventLabeling({ priority: "B", distance: "10k" })).toEqual(
-      [],
-    );
-  });
-
-  it("B + half_marathon → [] (OK, dentro de rango B normal)", () => {
-    expect(
-      validateEventLabeling({ priority: "B", distance: "half_marathon" }),
-    ).toEqual([]);
-  });
-
-  it("B + 70.3 → [info]", () => {
-    const result = validateEventLabeling({ priority: "B", distance: "70.3" });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("info");
-    expect(result[0].rule).toBe("B+70.3");
-    expect(result[0].message_es).toContain("70.3");
-  });
-
-  it("B + marathon → [info]", () => {
-    const result = validateEventLabeling({
-      priority: "B",
-      distance: "marathon",
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("info");
-    expect(result[0].rule).toBe("B+marathon");
-  });
-
-  it("B + ironman → [warning] con mensaje específico", () => {
-    const result = validateEventLabeling({
-      priority: "B",
-      distance: "ironman",
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("warning");
-    expect(result[0].rule).toBe("B+ironman");
-    expect(result[0].message_es).toContain("Ironman");
-    expect(result[0].message_es).toContain("A");
-  });
-
-  it("B + ultra → [warning]", () => {
-    const result = validateEventLabeling({ priority: "B", distance: "ultra" });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("warning");
-    expect(result[0].rule).toBe("B+ultra");
-  });
-
-  it("C + 5k → [] (OK)", () => {
-    expect(validateEventLabeling({ priority: "C", distance: "5k" })).toEqual(
-      [],
-    );
-  });
-
-  it("C + 10k → [] (OK)", () => {
-    expect(validateEventLabeling({ priority: "C", distance: "10k" })).toEqual(
-      [],
-    );
-  });
-
-  it("C + olympic → [] (OK)", () => {
-    expect(
-      validateEventLabeling({ priority: "C", distance: "olympic" }),
-    ).toEqual([]);
-  });
-
-  it("C + half_marathon → [warning]", () => {
-    const result = validateEventLabeling({
-      priority: "C",
-      distance: "half_marathon",
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("warning");
-    expect(result[0].rule).toBe("C+half_marathon");
-    expect(result[0].message_es).toContain("medio maratón");
-  });
-
-  it("C + marathon → [warning]", () => {
-    const result = validateEventLabeling({
-      priority: "C",
-      distance: "marathon",
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("warning");
-    expect(result[0].rule).toBe("C+marathon");
-  });
-
-  it("C + 70.3 → [warning]", () => {
-    const result = validateEventLabeling({ priority: "C", distance: "70.3" });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("warning");
-    expect(result[0].rule).toBe("C+70.3");
-  });
-
-  it("C + ironman → [error] con mensaje específico", () => {
-    const result = validateEventLabeling({
-      priority: "C",
-      distance: "ironman",
-    });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("error");
-    expect(result[0].rule).toBe("C+ironman");
-    expect(result[0].message_es).toContain("Ironman");
-    expect(result[0].message_es).toContain("B");
-  });
-
-  it("C + ultra → [error]", () => {
-    const result = validateEventLabeling({ priority: "C", distance: "ultra" });
-    expect(result).toHaveLength(1);
-    expect(result[0].severity).toBe("error");
-    expect(result[0].rule).toBe("C+ultra");
-  });
-
-  it("Warnings tienen estructura correcta (severity, rule, message_es)", () => {
-    const result = validateEventLabeling({
-      priority: "C",
-      distance: "ironman",
-    });
-    // Si este input dejara de producir avisos, las 8 aserciones de abajo no se
-    // ejecutarían y el test quedaría verde sin comprobar la estructura.
-    expect(result.length).toBeGreaterThan(0);
-    for (const w of result) {
-      expect(w).toHaveProperty("severity");
-      expect(["error", "warning", "info"]).toContain(w.severity);
-      expect(w).toHaveProperty("rule");
-      expect(typeof w.rule).toBe("string");
-      expect(w.rule.length).toBeGreaterThan(0);
-      expect(w).toHaveProperty("message_es");
-      expect(typeof w.message_es).toBe("string");
-      expect(w.message_es.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("Mensajes están en español (palabras castellanas)", () => {
-    const cases: Array<{ priority: "B" | "C"; distance: EventDistance }> = [
-      { priority: "B", distance: "ironman" },
-      { priority: "B", distance: "70.3" },
-      { priority: "C", distance: "half_marathon" },
-      { priority: "C", distance: "ironman" },
-    ];
-    for (const c of cases) {
-      const result = validateEventLabeling(c);
-      expect(result.length).toBeGreaterThan(0);
-      // Comprobamos que aparezca al menos una palabra/raíz típica española
-      const text = result.map((r) => r.message_es).join(" ");
-      const hasSpanish =
-        /\b(un|una|como|días|recuperar|recuperación|considera|mejor|sin|cuerpo|necesita|asegúrate|debería|reducir|desgaste|físico|inevitable)\b/i.test(
-          text,
-        );
-      expect(hasSpanish).toBe(true);
-    }
-  });
-});
-
 describe("computeEventWindow — taper que DIVERGE por metodología", () => {
   // (a) Sin methodology_taper → idéntico a hoy (valores planos por prioridad).
   it("A sin methodology_taper → volume_reduction=0.5 (comportamiento previo)", () => {
@@ -956,7 +768,7 @@ describe("taperWeeksForEvent — la 3ª semana es de fondo, no solo de ventana l
 
   it("70.3 y media maratón NO afinan 3 semanas por muy largo que sea el plan", () => {
     // Doctrina: 10 días (docs/CREAR-METODOLOGIA-cuestionario-entrenador §6),
-    // no 14 → nunca 3 semanas. La versión anterior de `taperWeeksFor` metía a
+    // no 14 → nunca 3 semanas. La versión anterior metía a
     // toda la banda "long" (incluida media maratón) en el mismo saco y les
     // daba 3 semanas de afinamiento en planes largos.
     for (const d of ["70.3", "half_marathon"] as EventDistance[]) {

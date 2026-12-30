@@ -30,13 +30,10 @@
  * «con ciclo null ⇒ idéntico» de `mesocycle-progression.test.ts`.
  *
  * ── DÓNDE MUERDE (advertencia de la ontología, NUCLEO-PERIODIZACION §1.4) ───
- * En DOS sitios, no en uno:
- *   1. La ONDULACIÓN dentro del bloque (`mesocycleWeekPlan`): dónde caen las
- *      REC. Ver `cicloSemanasDeCarga` en `mesocycle-progression.ts`.
- *   2. El TROCEADO del macro (`buildDefaultMacro` / `proposeMesocycleStructure`):
- *      cuántas semanas conviene dar a cada mesociclo para que los ciclos
- *      quepan ENTEROS (con 3+1, un base de 8 mejor que uno de 7).
- * Alimentar solo el primero volvería el cableado cosmético (D3 §B7-1).
+ * En la ONDULACIÓN dentro del bloque (`mesocycleWeekPlan`): dónde caen las REC.
+ * Ver `cicloSemanasDeCarga` en `mesocycle-progression.ts`. El segundo sitio, el
+ * TROCEADO del macro por defecto, se retiró el 30-dic-2026 con él: cuántas
+ * semanas dura cada bloque lo pone el entrenador en el mapa.
  *
  * Pura (sin imports de servidor) salvo `fetchCicloDeRecuperacion`, que toma un
  * cliente Supabase estructural (mismo patrón `SupabaseLike` que

@@ -9,13 +9,16 @@
 
 import { describe, it, expect } from "vitest"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
-import {
-  ecoForStructure,
-  weeklyEcoLoad,
-  ecoDisciplineShare,
-  compareEcoVsHours,
-  plannedEcoFromZonePct,
-} from "@/lib/planning/eco-load"
+import { weeklyEcoLoad, plannedEcoFromZonePct } from "@/lib/planning/eco-load"
+
+/** ECO de UNA sesión, por el camino vivo: una semana con esa única sesión. */
+function ecoDeUnaSesion(
+  structure: WorkoutStructure | null | undefined,
+  disciplineCode: string,
+  fallbackZone?: string,
+): number {
+  return weeklyEcoLoad([{ structure, disciplineCode, fallbackZone }]).totalEco
+}
 
 /* -------------------------------------------------------------------------- */
 /* Fixtures                                                                    */
@@ -52,32 +55,32 @@ const unzonedHour: WorkoutStructure = {
 }
 
 /* -------------------------------------------------------------------------- */
-/* ecoForStructure                                                              */
+/* ECO de una sesión                                                           */
 /* -------------------------------------------------------------------------- */
 
-describe("ecoForStructure", () => {
+describe("ECO de una sesión (weeklyEcoLoad con una sola)", () => {
   it("devuelve 0 para estructura nula", () => {
-    expect(ecoForStructure(null, "carrera")).toBe(0)
-    expect(ecoForStructure(undefined, "ciclismo")).toBe(0)
+    expect(ecoDeUnaSesion(null, "carrera")).toBe(0)
+    expect(ecoDeUnaSesion(undefined, "ciclismo")).toBe(0)
   })
 
   it("1h Z2 carrera (factor 1.0): 60 min × 2 × 1.0 = 120 ECO", () => {
-    expect(ecoForStructure(oneHourZ2, "carrera")).toBe(120)
+    expect(ecoDeUnaSesion(oneHourZ2, "carrera")).toBe(120)
   })
 
   it("1h Z2 ciclismo (factor 0.5): 60 min × 2 × 0.5 = 60 ECO", () => {
-    expect(ecoForStructure(oneHourZ2, "ciclismo")).toBe(60)
+    expect(ecoDeUnaSesion(oneHourZ2, "ciclismo")).toBe(60)
   })
 
   it("1h Z2 natacion (factor 0.75): 60 min × 2 × 0.75 = 90 ECO", () => {
-    expect(ecoForStructure(oneHourZ2, "natacion")).toBe(90)
+    expect(ecoDeUnaSesion(oneHourZ2, "natacion")).toBe(90)
   })
 
   it("usa fallbackZone para pasos sin zona explícita", () => {
     // Sin fallback: los pasos van a "unzoned" (sin valor ECO → 0)
-    expect(ecoForStructure(unzonedHour, "carrera")).toBe(0)
+    expect(ecoDeUnaSesion(unzonedHour, "carrera")).toBe(0)
     // Con fallback Z2: 60 min × 2 × 1.0 = 120
-    expect(ecoForStructure(unzonedHour, "carrera", "Z2")).toBe(120)
+    expect(ecoDeUnaSesion(unzonedHour, "carrera", "Z2")).toBe(120)
   })
 })
 
@@ -87,23 +90,23 @@ describe("ecoForStructure", () => {
 
 describe("factor de disciplina (a)", () => {
   it("1h carrera = EXACTAMENTE 2× la misma 1h en bici", () => {
-    const ecoRun = ecoForStructure(oneHourZ2, "carrera")  // 120
-    const ecoBike = ecoForStructure(oneHourZ2, "ciclismo") // 60
+    const ecoRun = ecoDeUnaSesion(oneHourZ2, "carrera")  // 120
+    const ecoBike = ecoDeUnaSesion(oneHourZ2, "ciclismo") // 60
     expect(ecoRun).toBe(2 * ecoBike)
   })
 
   it("ratio carrera:natacion:ciclismo es 1.0 : 0.75 : 0.5", () => {
-    const ecoRun = ecoForStructure(oneHourZ2, "carrera")   // 120
-    const ecoSwim = ecoForStructure(oneHourZ2, "natacion") // 90
-    const ecoBike = ecoForStructure(oneHourZ2, "ciclismo") // 60
+    const ecoRun = ecoDeUnaSesion(oneHourZ2, "carrera")   // 120
+    const ecoSwim = ecoDeUnaSesion(oneHourZ2, "natacion") // 90
+    const ecoBike = ecoDeUnaSesion(oneHourZ2, "ciclismo") // 60
     expect(ecoSwim / ecoRun).toBeCloseTo(0.75, 5)
     expect(ecoBike / ecoRun).toBeCloseTo(0.5, 5)
   })
 
   it("horas idénticas → ECO diferente según disciplina", () => {
     // No son iguales aunque el tiempo sea el mismo
-    const ecoRun = ecoForStructure(oneHourZ2, "carrera")
-    const ecoBike = ecoForStructure(oneHourZ2, "ciclismo")
+    const ecoRun = ecoDeUnaSesion(oneHourZ2, "carrera")
+    const ecoBike = ecoDeUnaSesion(oneHourZ2, "ciclismo")
     expect(ecoRun).not.toBe(ecoBike)
   })
 })
@@ -122,8 +125,8 @@ describe("ponderación exponencial por zona (b)", () => {
       version: 1,
       steps: [{ type: "interval", target: { zone: "Z1" }, duration_s: 1800 }],
     }
-    const ecoZ1 = ecoForStructure(thirtyMinZ1, "carrera") // 30
-    const ecoZ6 = ecoForStructure(thirtyMinZ6, "carrera") // 30 × 9 = 270
+    const ecoZ1 = ecoDeUnaSesion(thirtyMinZ1, "carrera") // 30
+    const ecoZ6 = ecoDeUnaSesion(thirtyMinZ6, "carrera") // 30 × 9 = 270
     expect(ecoZ6 / ecoZ1).toBeCloseTo(9, 1) // ratio de valores: 9 / 1 = 9
   })
 
@@ -133,15 +136,15 @@ describe("ponderación exponencial por zona (b)", () => {
       version: 1,
       steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 1800 }],
     }
-    const ecoZ2 = ecoForStructure(thirtyMinZ2, "carrera") // 60
-    const ecoZ5 = ecoForStructure(thirtyMinZ5, "carrera") // 30 × 6 = 180
+    const ecoZ2 = ecoDeUnaSesion(thirtyMinZ2, "carrera") // 60
+    const ecoZ5 = ecoDeUnaSesion(thirtyMinZ5, "carrera") // 30 × 6 = 180
     expect(ecoZ5).toBeGreaterThan(ecoZ2 * 2)              // Z5 > 2× Z2 (exponencial)
     expect(ecoZ5).toBe(180)
     expect(ecoZ2).toBe(60)
   })
 
   it("30 min Z6 carrera = 270 ECO (30 min × 9 × 1.0)", () => {
-    expect(ecoForStructure(thirtyMinZ6, "carrera")).toBe(270)
+    expect(ecoDeUnaSesion(thirtyMinZ6, "carrera")).toBe(270)
   })
 })
 
@@ -157,7 +160,7 @@ describe("weeklyEcoLoad", () => {
     expect(r.byZone).toEqual({})
   })
 
-  it("una sesión: totalEco = byDiscipline = ecoForStructure", () => {
+  it("una sesión: totalEco = byDiscipline = byZone", () => {
     const r = weeklyEcoLoad([
       { structure: oneHourZ2, disciplineCode: "carrera" },
     ])
@@ -206,116 +209,40 @@ describe("weeklyEcoLoad", () => {
 })
 
 /* -------------------------------------------------------------------------- */
-/* ecoDisciplineShare                                                          */
+/* (c) El reparto de ECO no es el de horas                                     */
 /* -------------------------------------------------------------------------- */
 
-describe("ecoDisciplineShare", () => {
-  it("reparto proporcional correcto", () => {
-    // carrera=120, ciclismo=60, natacion=90 → total=270
-    const share = ecoDisciplineShare({ carrera: 120, ciclismo: 60, natacion: 90 })
-    expect(share.carrera).toBeCloseTo((120 / 270) * 100, 4)
-    expect(share.ciclismo).toBeCloseTo((60 / 270) * 100, 4)
-    expect(share.natacion).toBeCloseTo((90 / 270) * 100, 4)
-  })
-
-  it("devuelve {} si el total es 0", () => {
-    expect(ecoDisciplineShare({ carrera: 0 })).toEqual({})
-    expect(ecoDisciplineShare({})).toEqual({})
-  })
-
-  it("% suman 100", () => {
-    const share = ecoDisciplineShare({ carrera: 120, ciclismo: 60 })
-    const total = Object.values(share).reduce((a, b) => a + b, 0)
-    expect(total).toBeCloseTo(100, 4)
-  })
-})
-
-/* -------------------------------------------------------------------------- */
-/* (c) compareEcoVsHours — el hallazgo clave del modelo ECO                   */
-/* -------------------------------------------------------------------------- */
-
-describe("compareEcoVsHours (c)", () => {
-  it("3h bici + 1h carrera: por horas bici domina (75%), por ECO se invierte", () => {
-    // Por HORAS: 3h bici = 75%, 1h carrera = 25%
-    // Por ECO:
-    //   bici: 180 min × Z2(2) × 0.5 = 180 ECO
-    //   carrera: 60 min × Z2(2) × 1.0 = 120 ECO
-    //   Total: 300 ECO → bici 60%, carrera 40%
-    // → Por horas bici >> carrera, por ECO la diferencia se reduce drásticamente.
-    const result = compareEcoVsHours([
-      { structure: threeHoursZ2, disciplineCode: "ciclismo" },
-      { structure: oneHourZ2, disciplineCode: "carrera" },
+describe("reparto de ECO por disciplina frente al de horas (c)", () => {
+  it("3h bici + 1h carrera: 75/25 en horas, 60/40 en ECO", () => {
+    const r = weeklyEcoLoad([
+      { structure: threeHoursZ2, disciplineCode: "ciclismo" }, // 180 min × 2 × 0.5
+      { structure: oneHourZ2, disciplineCode: "carrera" }, // 60 min × 2 × 1.0
     ])
-
-    // Por horas: bici domina al 75%
-    expect(result.hourShare.ciclismo).toBeCloseTo(75, 1)
-    expect(result.hourShare.carrera).toBeCloseTo(25, 1)
-
-    // Por ECO: la diferencia se reduce considerablemente
-    expect(result.ecoShare.ciclismo).toBeCloseTo(60, 1) // 180/300 = 60%
-    expect(result.ecoShare.carrera).toBeCloseTo(40, 1)  // 120/300 = 40%
-
-    // La ventaja de bici por horas es mayor que por ECO
-    const hourAdvantage = result.hourShare.ciclismo - result.hourShare.carrera
-    const ecoAdvantage = result.ecoShare.ciclismo - result.ecoShare.carrera
-    expect(hourAdvantage).toBeGreaterThan(ecoAdvantage)
+    expect(r.byDiscipline.ciclismo).toBe(180)
+    expect(r.byDiscipline.carrera).toBe(120)
+    expect((r.byDiscipline.ciclismo / r.totalEco) * 100).toBeCloseTo(60, 1)
+    expect((r.byDiscipline.carrera / r.totalEco) * 100).toBeCloseTo(40, 1)
   })
 
-  it("3h bici + 2h carrera: por ECO la carrera supera a la bici", () => {
-    // Por HORAS: 3h bici = 60%, 2h carrera = 40%
-    // Por ECO:
-    //   bici: 180 min × Z2(2) × 0.5 = 180 ECO
-    //   carrera: 120 min × Z2(2) × 1.0 = 240 ECO
-    //   Total: 420 ECO → carrera 57%, bici 43%
-    // → Por horas bici domina, por ECO la carrera invierte
+  it("3h bici + 2h carrera: en horas manda la bici, en ECO la carrera", () => {
     const twoHoursZ2: WorkoutStructure = {
       version: 1,
       steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 7200 }],
     }
-    const result = compareEcoVsHours([
+    const r = weeklyEcoLoad([
       { structure: threeHoursZ2, disciplineCode: "ciclismo" },
       { structure: twoHoursZ2, disciplineCode: "carrera" },
     ])
-
-    // Por horas bici domina
-    expect(result.hourShare.ciclismo).toBeGreaterThan(result.hourShare.carrera)
-
-    // Por ECO la carrera supera a la bici (inversión)
-    expect(result.ecoShare.carrera).toBeGreaterThan(result.ecoShare.ciclismo)
-
-    // Valores concretos
-    expect(result.ecoByDiscipline.ciclismo).toBe(180)
-    expect(result.ecoByDiscipline.carrera).toBe(240)
+    expect(r.byDiscipline.ciclismo).toBe(180)
+    expect(r.byDiscipline.carrera).toBe(240)
   })
 
-  it("misma disciplina → hourShare == ecoShare (sin distorsión de factor)", () => {
-    // Si todo es carrera, el factor aplica igual a todos → % idénticos
-    const result = compareEcoVsHours([
+  it("dos sesiones de la misma disciplina se suman en una sola entrada", () => {
+    const r = weeklyEcoLoad([
       { structure: oneHourZ2, disciplineCode: "carrera" },
       { structure: threeHoursZ2, disciplineCode: "carrera" },
     ])
-    // Solo hay "carrera" → 100% en ambos repartos
-    expect(result.hourShare.carrera).toBeCloseTo(100, 4)
-    expect(result.ecoShare.carrera).toBeCloseTo(100, 4)
-  })
-
-  it("devuelve las disciplinas correctas y los absolutos", () => {
-    const result = compareEcoVsHours([
-      { structure: oneHourZ2, disciplineCode: "carrera" },
-      { structure: oneHourZ2, disciplineCode: "ciclismo" },
-    ])
-    expect(Object.keys(result.hourShare)).toContain("carrera")
-    expect(Object.keys(result.hourShare)).toContain("ciclismo")
-    expect(result.secondsByDiscipline.carrera).toBe(3600)
-    expect(result.secondsByDiscipline.ciclismo).toBe(3600)
-    expect(result.ecoByDiscipline.carrera).toBe(120)
-    expect(result.ecoByDiscipline.ciclismo).toBe(60)
-  })
-
-  it("semana vacía → repartos vacíos", () => {
-    const result = compareEcoVsHours([])
-    expect(result.hourShare).toEqual({})
-    expect(result.ecoShare).toEqual({})
+    expect(r.byDiscipline).toEqual({ carrera: 480 })
   })
 })
 
@@ -336,14 +263,7 @@ describe("ECO consciente de la duración real (corrige natación)", () => {
     ])
     expect(r.totalEco).toBe(68)
     expect(r.byZone.Z2).toBe(68)
-  })
-
-  it("compareEcoVsHours usa la duración real para las horas de natación", () => {
-    const r = compareEcoVsHours([
-      { structure: swim, disciplineCode: "natacion", plannedDurationSeconds: 2700 },
-    ])
-    expect(r.secondsByDiscipline.natacion).toBe(2700)
-    expect(r.ecoByDiscipline.natacion).toBe(68)
+    expect(r.byDiscipline.natacion).toBe(68)
   })
 })
 

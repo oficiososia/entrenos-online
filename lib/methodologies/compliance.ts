@@ -6,7 +6,6 @@
  * TIPOS: `import type` lo borra el compilador.)
  */
 
-import { formatNumber } from "@/lib/format";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { duracionQueManda } from "@/lib/workouts/assignment-duration";
 import type { AssignmentRow } from "@/lib/periodization/queries";
@@ -57,122 +56,6 @@ export interface MicrocycleCompliance {
   uncounted_zones: ZoneCode[];
   zones: ZoneCompliance[];
   overall: "meets" | "minor_deviation" | "major_deviation" | "no_targets";
-}
-
-// ---------------------------------------------------------------------------
-// DIVERGENCIA frente a la metodología — el segundo eje, y por qué hace falta
-// ---------------------------------------------------------------------------
-
-/**
- * `computeMicrocycleCompliance` responde **"¿el plan cumplió lo que el plan
- * dijo?"**, no "¿el plan siguió la metodología?". Mientras el reparto lo ponía
- * siempre la metodología, las dos preguntas eran la misma. **En cuanto el
- * entrenador sobreescribe el reparto de un bloque, dejan de serlo** — y el panel
- * seguiría diciendo "cumple al 100 %" contra los números que puso él, haciendo la
- * divergencia INVISIBLE POR CONSTRUCCIÓN (spec §4.1).
- *
- * Este es el segundo eje, y es el que permite el nivel (2) de §4: **se aplica lo
- * que él diga, siempre, y se avisa CON EL NÚMERO**. No "esto se desvía de
- * Polarizado", sino "Polarizado pide 20/70 de Z1/Z2 en base; este bloque va
- * 35/45". Nunca se rechaza.
- *
- * LA REGLA QUE HACE QUE EL AVISO NO MIENTA: solo se emite cuando el reparto lo
- * puso ÉL (`source` = `coach_block` / `coach_manual`). Si lo puso la metodología,
- * no hay nada que avisar; si es un ANDAMIO (`scaffold`, plan sin metodología) no
- * hay juez y no se emite nada — no hay contra qué cumplir. Un aviso que miente es
- * peor que ninguno.
- */
-export type ZoneTargetSource = "methodology" | "coach_block" | "coach_manual" | "scaffold";
-
-export interface ZoneTargetWithSource {
-  zone_code: string;
-  target_pct: number;
-  /** Procedencia (microcycle_zone_targets.source). Ausente → se trata como `methodology`. */
-  source?: ZoneTargetSource | null;
-}
-
-export interface ZoneDivergence {
-  zone_code: ZoneCode;
-  /** % que declara el reparto vigente de este microciclo/bloque. */
-  plan_pct: number;
-  /** % que pide la PLANTILLA de la metodología para esta fase. */
-  methodology_pct: number;
-  /** plan_pct − methodology_pct */
-  delta: number;
-}
-
-export interface MethodologyDivergence {
-  /** Zonas cuya desviación supera el umbral, de mayor a menor. */
-  zones: ZoneDivergence[];
-  /** Distancia total en puntos porcentuales (Σ|delta| / 2): "cuánto" se aparta, en UN número. */
-  total_delta_pct: number;
-  /** Frase con los NÚMEROS, lista para pintar. */
-  message: string;
-}
-
-/**
- * Umbral (pp) a partir del cual una zona se nombra en el aviso. [heuristica]
- * Mismo orden de magnitud que el `ok` de `computeMicrocycleCompliance` (±5 pp),
- * para que las dos vistas no se contradigan. Recalibrable por el entrenador.
- */
-const DIVERGENCE_ZONE_THRESHOLD_PCT = 5;
-
-/**
- * Compara el reparto VIGENTE de un microciclo contra la PLANTILLA de la
- * metodología para su fase. Devuelve `null` —es decir, NO se avisa— cuando:
- *   - el reparto no lo puso el entrenador (nada que avisar), o
- *   - no hay plantilla con la que comparar (plan sin metodología → sin juez), o
- *   - la desviación no llega al umbral en ninguna zona.
- *
- * La referencia es la plantilla CRUDA de la fase, que es lo que el aviso debe
- * nombrar ("Polarizado pide…"). El reparto declarado por el coach tampoco se
- * modula por fase/distancia/limitador/modo, así que las dos caras de la
- * comparación son homogéneas.
- */
-export function computeMethodologyDivergence(
-  planTargets: readonly ZoneTargetWithSource[],
-  methodologyTargets: readonly { zone_code: string; target_pct: number }[],
-  labels: { methodologyName: string; phaseLabel: string },
-  thresholdPct: number = DIVERGENCE_ZONE_THRESHOLD_PCT,
-): MethodologyDivergence | null {
-  const coachDeclared = planTargets.some(
-    (t) => t.source === "coach_block" || t.source === "coach_manual",
-  );
-  if (!coachDeclared) return null;
-  if (planTargets.length === 0 || methodologyTargets.length === 0) return null;
-
-  const planMap = new Map(planTargets.map((t) => [t.zone_code, Number(t.target_pct) || 0]));
-  const methMap = new Map(methodologyTargets.map((t) => [t.zone_code, Number(t.target_pct) || 0]));
-
-  let sumAbs = 0;
-  const zones: ZoneDivergence[] = [];
-  for (const z of ZONE_CODES) {
-    const plan_pct = planMap.get(z) ?? 0;
-    const methodology_pct = methMap.get(z) ?? 0;
-    const delta = Math.round((plan_pct - methodology_pct) * 10) / 10;
-    sumAbs += Math.abs(delta);
-    if (Math.abs(delta) >= thresholdPct) zones.push({ zone_code: z, plan_pct, methodology_pct, delta });
-  }
-  if (zones.length === 0) return null;
-  zones.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-
-  // `message` es prosa PARA PANTALLA, así que sus números van en castellano:
-  // la coma la pone `formatNumber`, fuente única del repo. Hoy nadie pinta este
-  // aviso todavía —`computeMethodologyDivergence` sólo lo llama su test—, y
-  // justo por eso se localiza ahora: quien lo cablee no tiene por qué acordarse.
-  const detail = zones
-    .map(
-      (z) =>
-        `${z.zone_code} ${formatNumber(z.methodology_pct, "auto")}% → ` +
-        `${formatNumber(z.plan_pct, "auto")}%`,
-    )
-    .join(" · ");
-  return {
-    zones,
-    total_delta_pct: Math.round((sumAbs / 2) * 10) / 10,
-    // El aviso NOMBRA y CUANTIFICA, y no pide permiso: el reparto ya se aplicó.
-    message: `${labels.methodologyName} pide otro reparto en ${labels.phaseLabel}: ${detail}. Manda tu reparto — esto es solo el número de la diferencia.`,
-  };
 }
 
 // ---------------------------------------------------------------------------
