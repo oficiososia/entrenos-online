@@ -246,7 +246,7 @@ describe("motor de la Foto en reserva (apagado)", () => {
 });
 
 describe("upsertMicrocycleType", () => {
-  it("updates the row and revalidates the periodization page", async () => {
+  it("updates the row and refreshes the Temporada", async () => {
     const r = await upsertMicrocycleType({
       microcycleId: MICROCYCLE_UUID,
       type: "CARGA",
@@ -258,7 +258,7 @@ describe("upsertMicrocycleType", () => {
     expect(upd).toBeDefined();
     expect(upd!.values).toEqual({ microcycle_type: "CARGA" });
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -444,7 +444,7 @@ describe("deleteMicrocycleTest", () => {
 });
 
 describe("upsertMicrocycleNote", () => {
-  it("updates microcycles.notes and revalidates the periodization page", async () => {
+  it("updates microcycles.notes and refreshes the Temporada", async () => {
     const r = await upsertMicrocycleNote({
       microcycleId: MICROCYCLE_UUID,
       note: "Semana de exámenes, baja disponibilidad",
@@ -458,7 +458,7 @@ describe("upsertMicrocycleNote", () => {
       notes: "Semana de exámenes, baja disponibilidad",
     });
     expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });

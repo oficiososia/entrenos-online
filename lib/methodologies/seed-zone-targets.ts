@@ -334,7 +334,7 @@ export async function seedMicrocycleZoneTargets(
     // modo — todo eso son formas de DERIVAR un reparto, y aquí ya hay uno. Y no
     // se rechaza nunca: los únicos límites duros son invariantes estructurales
     // (que sumen ~100, que no haya negativos), que es validación, no doctrina.
-    // La divergencia frente a la metodología no se bloquea: se MIDE, gracias a
+    // La divergencia frente a la metodología no se bloquea: queda marcada con
     // `source = 'coach_block'`.
     const declaredBlock = mesoIdToZoneTargets?.get(micro.mesocycle_id) ?? null;
     if (declaredBlock && declaredBlock.length > 0) {

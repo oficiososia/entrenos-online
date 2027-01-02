@@ -788,68 +788,6 @@ async function insertNextVariation(
 }
 
 /* -------------------------------------------------------------------------- */
-/* upsert celda (1)                                                            */
-/* -------------------------------------------------------------------------- */
-
-export async function upsertCellCore(
-  supabase: Db,
-  userId: string,
-  coord: CellCoord,
-  text: string,
-  source: WorkoutSource,
-  name?: string,
-  opts?: OpcionesEscritura,
-): Promise<CoreResult<{ block_id: number }>> {
-  const resolved = await resolveCellIds(supabase, coord);
-  if (!resolved.ok) return resolved;
-  const { ids } = resolved;
-
-  const description = text.trim();
-  const p = parseCell(description, coord.discipline_code);
-  const blockName =
-    name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
-
-  const existingBlockId = await findBlockIdByCoord(supabase, ids);
-  // SIN DUPLICADOS: el mismo entreno no entra dos veces en un nivel.
-  if (existingBlockId != null) {
-    const espina = await espinaDelBloque(supabase, existingBlockId);
-    if (!espina.ok) return espina;
-    const dup = buscarDuplicado(description, 1, espina.filas, coord.discipline_code, coord.zone_code);
-    if (dup) return { ok: false, error: mensajeDeDuplicado(coord.level_n, dup), duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
-  }
-
-  // GUARDAR NO DESTRUYE — ANTES de tocar nada. La escritura de la cabecera de
-  // aquí abajo también pisa `structure` y los `target_*` de la celda, así que
-  // dejar la comprobación solo en `writeBaseVariation` llegaría tarde: el
-  // block ya habría perdido su medida aunque el peldaño se salvara.
-  if (!opts?.confirmarPerdida && existingBlockId != null) {
-    const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
-    if (perdida) return bloqueoPorPerdida(perdida);
-  }
-
-  const bloque = await escribirCabeceraDelBloque(supabase, ids, userId, {
-    name: blockName,
-    target_duration_seconds: p.targetDurationSeconds,
-    target_volume_meters: p.targetVolumeMeters,
-    structure: p.structure,
-  });
-  if (!bloque.ok) return bloque;
-  const blockRow = { id: bloque.id };
-
-  const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, source, p.executionNotes, opts);
-  if (w.perdida) return bloqueoPorPerdida(w.perdida);
-  if (w.error) return { ok: false, error: w.error };
-  if (w.conservada) await alinearCabeceraDeBlock(supabase, blockRow.id, w.structureEscrita ?? null);
-
-  // D4.3: recalcula la mecánica dominante del block (puede tener más peldaños
-  // ya sembrados por setLadderCore/propagateFamily; este peldaño-1 pudo
-  // acabar de cambiar su dureza). Best-effort, ver block-hardness-sync.ts.
-  await syncBlockLadderMechanic(supabase, blockRow.id);
-
-  return { ok: true, data: { block_id: blockRow.id }, aviso: w.conservada };
-}
-
-/* -------------------------------------------------------------------------- */
 /* upsert celda con ESTRUCTURA dada (guardar pieza generada por el copiloto)   */
 /* -------------------------------------------------------------------------- */
 
@@ -858,7 +796,7 @@ export async function upsertCellCore(
  * ensamblada por el copiloto (con stroke/mode/equipment), SIN re-parsear el
  * texto (que perdería esos metadatos).
  *
- * A diferencia de `upsertCellCore`:
+ * A diferencia de `escribirPeldanoCore`:
  * - Reusa `resolveCellIds` + el upsert de `workout_blocks` (onConflict de la
  *   coordenada), pero ESCRIBE la `structure` dada en el block.
  * - En vez de pisar `variation_index=1` (el canónico), INSERTA una VARIACIÓN
@@ -895,7 +833,7 @@ export async function upsertCellWithStructureCore(
   // recalculable, no la fuente. Poner el freno en un INSERT enseñaría al
   // entrenador a pasar por encima del aviso — y entonces tampoco lo leería el
   // día que sí destruye. El freno está donde se PISA: `writeBaseVariation`,
-  // `upsertCellCore`, `setLadderCore` y el modo "replace" de
+  // `escribirPeldanoCore`, `setLadderCore` y el modo "replace" de
   // `applySwimVariationCore`. Por eso esta función NO acepta
   // `OpcionesEscritura`: un parámetro que no hace nada haría creer al que lo
   // pase que aquí hay una protección que levantar.
@@ -1068,7 +1006,7 @@ async function resolveIdMaps(supabase: Db, disciplineCode: string) {
  * con <2 medibles de todas formas), así que el coste de 400 lecturas extra no
  * compraría nada. Si una celda de un batch resulta ser el 2º+ peldaño de un
  * block ya existente, su mecánica se pondrá al día en el próximo guardado por
- * `upsertCellCore`/`setLadderCore`, o en el backfill/guard periódicos
+ * `escribirPeldanoCore`/`setLadderCore`, o en el backfill/guard periódicos
  * (scripts/backfill-hardness-metrics.ts, scripts/verify-hardness-metrics.ts).
  */
 export async function upsertCellsBatchCore(
@@ -1509,11 +1447,10 @@ export interface PeldanoEscrito {
  * Escribe `text` en EL peldaño que se le dice —o en uno nuevo al final de la
  * espina— y en ningún otro sitio.
  *
- * ── POR QUÉ NO SE REUSA UNA DE LAS TRES QUE HABÍA ───────────────────────────
- * Es la que sustituye a `upsertCellCore` en la rejilla, y cada una de las otras
- * hacía algo que aquí no se puede hacer:
- *   · `upsertCellCore` escribe SIEMPRE el peldaño 1 — el fallo que motivó esto:
- *     tocar la casilla de la fila 3 pisaba el entreno del peldaño 1.
+ * ── POR QUÉ NO SE REUSA NINGUNA DE LAS OTRAS ────────────────────────────────
+ * Sustituyó en la rejilla a una que escribía SIEMPRE el peldaño 1 (tocar la
+ * casilla de la fila 3 pisaba el entreno del peldaño 1), y cada una de las
+ * otras hace algo que aquí no se puede hacer:
  *   · `setLadderCore` sí escribe el índice exacto, pero reescribe la CABECERA
  *     del bloque con el primer peldaño que le pasen: escribir el 5 suelto
  *     dejaba la cabecera valiendo el 5.

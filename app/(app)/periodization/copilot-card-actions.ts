@@ -10,12 +10,12 @@
  * chat-message, proposal-batch-card).
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /**
  * Acciones de las tarjetas que pinta el copiloto (hoy solo en la biblioteca):
@@ -77,6 +77,9 @@ export async function acceptAssignment(payload: {
       microcycle_id: parsed.data.microcycle_id,
       scheduled_date: parsed.data.scheduled_date,
       workout_id: parsed.data.workout_id,
+      // La acepta el entrenador: la semana pasa a ser suya y el motor se la
+      // salta (semanas-del-entrenador.ts). Misma marca que assignWorkout.
+      is_manual_override: true,
     })
     .select("id")
     .single();
@@ -92,7 +95,7 @@ export async function acceptAssignment(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
 
   return {

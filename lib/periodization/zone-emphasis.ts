@@ -1,7 +1,6 @@
 /**
  * zone-emphasis.ts - Fase 3/5 del motor de individualizacion: pesos de zona por
- * fase/metodologia/distancia + limitador->zona + diales del coach + score de
- * distribucion.
+ * fase/metodologia/distancia + limitador->zona + diales del coach.
  *
  * Rompe la homogeneizacion (D1 de scripts/eval/macro-quality-battery.ts, retirada en b4aa91a: hoy
  * dos metodologias pueden dar un plan casi identico, par minimo ~0.000)
@@ -51,7 +50,6 @@
  */
 
 import { DEFAULT_LIMITER_K } from "./discipline-volume";
-import { plannedEcoFromZonePct } from "@/lib/planning/eco-load";
 
 // ---------------------------------------------------------------------------
 // Tipos compartidos
@@ -63,8 +61,6 @@ export type MethodologyPhaseCode = "base" | "build" | "peak" | "race";
 export type DistanceBand = "long" | "short" | "all";
 
 export type ZoneCode = "Z1" | "Z2" | "Z3" | "Z4" | "Z5" | "Z6" | "Z7" | "Z8";
-
-export const ZONE_CODES: readonly ZoneCode[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
 
 /** Suelo minimo por zona activa (P0 invariante: nunca "plan sin Z1"). */
 export const ZONE_FLOOR_PCT = 2;
@@ -300,12 +296,6 @@ export type DialName =
   | "progresion_base_vs_especifico"
   | "limiter_emphasis";
 
-export const DIAL_NAMES: readonly DialName[] = [
-  "volume_vs_intensity",
-  "progresion_base_vs_especifico",
-  "limiter_emphasis",
-];
-
 /** value en [-1, 1] por dial (coach_dial_overrides.value). Diales ausentes = 0 (sin efecto). */
 export type DialValues = Partial<Record<DialName, number>>;
 
@@ -466,152 +456,4 @@ export function applyZoneEmphasis(input: ApplyZoneEmphasisInput): ApplyZoneEmpha
   });
 
   return { zoneTargets: rounded, adjusted };
-}
-
-// ---------------------------------------------------------------------------
-// 3b. Doble lenguaje ECO (Cejuela 2022) - misma zona, dos lecturas (Fase 3, punto 5)
-// ---------------------------------------------------------------------------
-
-/**
- * Convierte un reparto de % de TIEMPO por zona (el output de applyZoneEmphasis,
- * la unidad en la que microcycle_zone_targets se siembra) a % de CARGA ECO por
- * zona, para UNA disciplina. Reutiliza plannedEcoFromZonePct (lib/planning/eco-load.ts),
- * que ya implementa la formula ECO = tiempo(min) x valor_zona x factor_disciplina
- * (Cejuela-Anta & Esteve-Lanao 2011).
- *
- * Por que existe (Cejuela & Selles-Perez 2022, DOI 10.3389/fphys.2022.835705,
- * "doble lenguaje" verificado en Tokio 2020: Z1 82% por tiempo -> 51% por ECO;
- * Z3 11% por tiempo -> 41% por ECO): el mismo plan puede leerse como "muy facil"
- * por tiempo y "la intensidad pesa casi tanto como todo el volumen facil" por
- * carga. Esta funcion expone esa segunda lectura para UI/rationale (toggle
- * ECO<->horas); NO sustituye la unidad de siembra (tiempo) ni la unidad por
- * defecto de computeZoneDistributionScore (ver nota ahi: el llamador decide
- * que unidad comparar, con coherencia entre real y esperado).
- *
- * @param zoneTargetsPct % de tiempo por zona (ya con emphasis aplicado), suma ~100.
- * @param disciplineCode "natacion" | "ciclismo" | "carrera" (factor ECO_DISCIPLINE_FACTOR).
- * @param totalSeconds   Segundos totales de la disciplina en la semana (para el ECO absoluto; solo afecta la escala, no la FORMA/% que devuelve computeZoneDistributionScore).
- */
-export function zoneTargetsToEcoShare(
-  zoneTargetsPct: ZoneTargetRow[],
-  disciplineCode: string,
-  totalSeconds = 3600,
-): { byZonePct: Record<string, number>; totalEco: number } {
-  const zonePct: Record<string, number> = {};
-  for (const z of zoneTargetsPct) zonePct[z.zone_code] = z.target_pct;
-
-  const { byDiscipline, byZone } = plannedEcoFromZonePct({ [disciplineCode]: totalSeconds }, zonePct);
-  const discEco = byDiscipline[disciplineCode] ?? 0;
-
-  // byZone (plannedEcoFromZonePct) es el ECO SIN factor de disciplina, pero
-  // como aqui hay UNA sola disciplina el factor es constante para todas sus
-  // zonas -> el % relativo entre zonas es identico con o sin factor. Basta
-  // normalizar byZone a % (sobre su propia suma) para obtener el reparto de
-  // CARGA ECO por zona de esta disciplina.
-  const byZoneSum = Object.values(byZone).reduce((s, v) => s + v, 0);
-  const byZonePct: Record<string, number> = {};
-  if (byZoneSum > 0) {
-    for (const [zone, val] of Object.entries(byZone)) {
-      byZonePct[zone] = (val / byZoneSum) * 100;
-    }
-  }
-
-  return { byZonePct, totalEco: discEco };
-}
-
-// ---------------------------------------------------------------------------
-// 4. zone_distribution_score - coseno actual vs esperado (Fase 3, punto 4)
-// ---------------------------------------------------------------------------
-
-/**
- * Similitud coseno entre dos distribuciones de zona (vectores alineados por
- * ZONE_CODES, 0 para zonas ausentes). 1 = identicas en FORMA (proporcion
- * relativa), 0 = ortogonales. A diferencia de una distancia L1/L2, el coseno
- * es insensible a la escala total, coherente con que ambos vectores ya son %
- * que suman ~100.
- */
-export function cosineSimilarity(
-  a: Partial<Record<string, number>>,
-  b: Partial<Record<string, number>>,
-): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (const zone of ZONE_CODES) {
-    const va = a[zone] ?? 0;
-    const vb = b[zone] ?? 0;
-    dot += va * vb;
-    normA += va * va;
-    normB += vb * vb;
-  }
-  if (normA <= 0 || normB <= 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
-/**
- * zone_distribution_score (0-100): que tan bien la distribucion REAL de zonas
- * de un plan encaja con la distribucion ESPERADA (la plantilla ya modulada
- * por phase_sequence_factor/limiter_zone_bias/distance_band). Usa similitud
- * coseno (insensible a diferencias de escala total) mapeada linealmente a
- * 0-100: score = round(cosine * 100), con 0 si alguno de los vectores esta
- * vacio (no hay forma de comparar).
- *
- * IMPORTANTE (coherencia con como se mide, punto 5 de la Fase 3): esta
- * funcion compara vectores en la MISMA unidad en la que se le pasen. Cuando
- * el llamador quiere la lectura "por tiempo" pasa % de tiempo en zona; cuando
- * quiere la lectura ECO (Cejuela 2022: doble lenguaje tiempo vs carga, ver
- * cejuela-doctrina.md §1) pasa % de ECO por zona (ver
- * lib/planning/eco-load.ts:plannedEcoFromZonePct + ecoDisciplineShare). El
- * motor por defecto mide y siembra en % DE TIEMPO (microcycle_zone_targets es
- * tiempo, no ECO) - la lectura ECO es un SEGUNDO idioma de exposicion/comparacion,
- * no reemplaza la unidad de siembra.
- */
-export function computeZoneDistributionScore(
-  actualPctByZone: Partial<Record<string, number>>,
-  expectedPctByZone: Partial<Record<string, number>>,
-): number {
-  const similarity = cosineSimilarity(actualPctByZone, expectedPctByZone);
-  return Math.round(Math.max(0, Math.min(1, similarity)) * 100);
-}
-
-// ---------------------------------------------------------------------------
-// 5. Score compuesto de Fase 3 (plan-implementacion.md §3, Fase 3, punto 2):
-//    0.30 zone_distribution + 0.25 ramp + 0.25 taper + 0.20 coverage
-// ---------------------------------------------------------------------------
-
-export interface CompositePlanScoreInput {
-  /** 0-100. Similitud de forma entre distribucion real y esperada (computeZoneDistributionScore). */
-  zoneDistributionScore: number;
-  /** 0-100. Calidad de la progresion de carga (p.ej. ramp_rate de lib/planning/plan-quality-score.ts o el criterio C8/ramp de macro-quality-battery.ts). */
-  rampScore: number;
-  /** 0-100. Cumplimiento del taper (magnitud/timing, p.ej. taper_compliance o C2/C3 de macro-quality-battery.ts). */
-  taperScore: number;
-  /** 0-100. Cobertura/completitud del plan (p.ej. C1 de plan-quality-battery.ts: % de slots con workout asignado). */
-  coverageScore: number;
-}
-
-/**
- * Pesos del score compuesto de Fase 3. Reemplaza (en los sitios que adopten
- * este score) cualquier ponderacion anterior que NO incluyera distribucion de
- * zona. Documentado aparte de lib/planning/plan-quality-score.ts (que tiene
- * su propio score de 6 sub-scores con pesos ya fijados y testeados; ver nota
- * de re-baseline en el commit de Fase 3 - no se mezclan ambos sistemas de
- * score en el mismo sitio, R-1 de plan-implementacion.md §6).
- */
-export const COMPOSITE_SCORE_WEIGHTS = {
-  zone_distribution: 0.3,
-  ramp: 0.25,
-  taper: 0.25,
-  coverage: 0.2,
-} as const;
-
-/** Composite score de Fase 3 (0-100), pesos fijos de COMPOSITE_SCORE_WEIGHTS. */
-export function computeCompositePlanScore(input: CompositePlanScoreInput): number {
-  const w = COMPOSITE_SCORE_WEIGHTS;
-  const total =
-    input.zoneDistributionScore * w.zone_distribution +
-    input.rampScore * w.ramp +
-    input.taperScore * w.taper +
-    input.coverageScore * w.coverage;
-  return Math.round(total);
 }

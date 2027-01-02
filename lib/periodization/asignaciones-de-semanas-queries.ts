@@ -339,9 +339,7 @@ export async function fetchAsignacionesDeSemanas(
   // DEFENSIVO pre-deploy — si la columna no existe todavía (42703), reintenta
   // SIN ella. `hasGeneratedStatusColumn` decide, al mapear más abajo, si cada
   // fila lleva `generated_status: null` (columna presente, fila normal) o
-  // `undefined` (columna ausente) — esa distinción es la que permite el
-  // fallback al marcador de texto en `isGeneratedPendingAssignment`
-  // (lib/periodization/validation-queue.ts).
+  // `undefined` (columna ausente).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
     "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s, planned_distance_m, completed_by";

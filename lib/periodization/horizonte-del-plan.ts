@@ -84,8 +84,8 @@ export async function horizonteActivoDelPlan(
 
 /**
  * El horizonte del plan: si está encendido y con cuántas semanas («Semanas por
- * delante» del plan; si no, la doctrina). Para quien hoy llama a
- * `horizonteActivoDelPlan` + `resolverHorizonte()` por separado. Nunca lanza.
+ * delante» del plan; si no, la doctrina). Es la que usa `fillFotoGridCore`.
+ * Nunca lanza.
  */
 export async function horizonteDelPlan(
   supabase: SupabaseLike,

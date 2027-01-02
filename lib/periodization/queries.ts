@@ -164,7 +164,7 @@ export interface SessionSummary {
   segments: SessionSegmentSummary[];
 }
 
-/** Obj6 completo — estado de validación de una asignación GENERADA. Ver lib/periodization/validation-queue.ts. */
+/** Obj6 completo — estado de validación de una asignación GENERADA. */
 export type GeneratedStatus = "pending" | "accepted" | "rejected";
 
 /**
@@ -331,9 +331,7 @@ export interface AssignmentRow {
    *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.
    *  - `null` — columna presente, fila NORMAL (no generada).
    *  - `undefined` — la consulta que produjo esta fila NO pudo seleccionar la
-   *    columna (todavía no existe en BD, pre-deploy). SOLO en este caso
-   *    `isGeneratedPendingAssignment` (lib/periodization/validation-queue.ts)
-   *    cae al marcador de texto en `custom_description`.
+   *    columna (todavía no existe en BD, pre-deploy).
    */
   generated_status?: GeneratedStatus | null;
   /**

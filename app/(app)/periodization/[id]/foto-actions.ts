@@ -10,13 +10,12 @@
  *
  * Delega buena parte en lib/periodization (calendar-drift, foto-fill-core,
  * foto-copilot-helpers); contiene lógica propia de resolución de ids de
- * disciplina y de revalidación por microciclo que no está en lib/.
+ * disciplina que no está en lib/.
  * Las llaman components/periodization/ (la nota y el test de periodization-foto,
  * la barra del motor foto-fill-toolbar, coach-dials-panel, inverse-toggle-card,
  * adjust-plan-volume-card, entre otros). Test colocado: foto-actions.test.ts.
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -39,6 +38,7 @@ import {
 } from "@/lib/periodization/semanas-del-entrenador";
 import { isWeekLived } from "@/lib/periodization/plan-temporal-state";
 import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /**
  * Las escrituras del MOTOR DE LA FOTO (tipo de semana, horas por disciplina,
@@ -61,7 +61,7 @@ async function motorDeLaFotoApagado(): Promise<FotoActionResult | null> {
  *  - calls `requireCoach()` (RLS does the real auth check on the row)
  *  - validates input with zod
  *  - issues a single upsert / update / delete
- *  - revalidates the periodization page so the next render reflects the change
+ *  - refreshes the Temporada (`refrescarTemporada`) so the next render reflects the change
  */
 
 export type FotoActionResult =
@@ -103,42 +103,6 @@ const planVolumePayloadSchema = z.object({
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Resolves a periodization_id from a microcycle_id so we can revalidate the
- * right page. RLS-safe because RLS on microcycles already restricts to the
- * coach's athletes.
- */
-async function findPeriodizationIdFromMicrocycle(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
-  microcycleId: string,
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("microcycles")
-    .select("mesocycles!inner ( periodization_id )")
-    .eq("id", microcycleId)
-    .maybeSingle();
-  if (error || !data) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const meso = (data as any).mesocycles;
-  if (!meso) return null;
-  return (meso.periodization_id as string) ?? null;
-}
-
-async function revalidateFotoForMicrocycle(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
-  microcycleId: string,
-): Promise<void> {
-  const periodizationId = await findPeriodizationIdFromMicrocycle(
-    supabase,
-    microcycleId,
-  );
-  if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
-  }
-}
 
 async function resolveDisciplineId(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -185,7 +149,7 @@ export async function upsertMicrocycleType(input: {
     return { ok: false, error: error.message };
   }
 
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -254,7 +218,7 @@ export async function upsertPlanVolume(input: {
     return { ok: false, error: error.message };
   }
 
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -330,7 +294,7 @@ export async function applyGlobalVolumeAdjustment(
     return { ok: false, error: error.message };
   }
 
-  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -369,7 +333,7 @@ export async function upsertMicrocycleTest(input: {
     return { ok: false, error: error.message };
   }
 
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -392,7 +356,7 @@ export async function deleteMicrocycleTest(input: {
     return { ok: false, error: error.message };
   }
 
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -436,7 +400,7 @@ export async function upsertMicrocycleNote(input: {
     return { ok: false, error: error.message };
   }
 
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -477,7 +441,7 @@ const upsertZoneTargetsInputSchema = z.object({
  *  3. Para cada microciclo: renormaliza a 100 y hace upsert de cada zona en
  *     microcycle_zone_targets con is_manual_override = true.
  *  4. Llama a fillFotoGridCore(overwrite) para recomputar distribucion + horas.
- *  5. revalidatePath para refrescar la pagina.
+ *  5. refrescarTemporada.
  *
  * La tabla microcycle_zone_targets usa zone_code (text) directamente; NO
  * requiere resolver zone_id. El PK es (microcycle_id, zone_code).
@@ -552,7 +516,7 @@ export async function upsertMicrocycleZoneTargets(input: {
     };
   }
 
-  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -614,7 +578,7 @@ export async function setPeriodizationInverse(
     };
   }
 
-  revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -712,7 +676,7 @@ export async function fillFotoGrid(input: {
       ),
   );
   if (result.ok) {
-    revalidatePath(`/periodization/${input.periodizationId}`, "page");
+    refrescarTemporada();
   }
   return { ...result, loteId };
 }
@@ -746,7 +710,7 @@ export async function completarSemana(input: {
         completarSemanaId: mcCheck.data,
       }),
   );
-  if (result.ok) revalidatePath(`/periodization/${idCheck.data}`, "page");
+  if (result.ok) refrescarTemporada();
   return { ...result, loteId };
 }
 
@@ -818,7 +782,7 @@ export async function resyncCalendarWithFoto(input: {
   const result = await resyncCalendarWithFotoCore(supabase, input.periodizationId, coachId);
   if (!result.ok) return result;
 
-  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  refrescarTemporada();
   return {
     ok: true,
     weeks: result.weeks,

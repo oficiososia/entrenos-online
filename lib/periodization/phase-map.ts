@@ -53,7 +53,7 @@ const DB_CODE_TO_MOTOR_PHASE: Record<TrainingPhaseCode, MotorPhase> = {
  * El vocabulario CERRADO de `training_phases.code`: los SEIS códigos canónicos
  * (NUCLEO-PERIODIZACION §1.2). Vive aquí, junto al diccionario, para que
  * ningún consumidor nuevo lo reescriba: `PhaseCode` (utils.ts) y
- * `MacroPhaseCode` (build-default-macro.ts) son subconjuntos de 5 —les falta
+ * `MacroPhaseCode` (abajo) son subconjuntos de 5 —les falta
  * `mantenimiento`— y siguen ahí por sus consumidores de antes.
  */
 export const TRAINING_PHASE_CODES = [
@@ -79,6 +79,29 @@ export const TRAINING_PHASE_LABELS: Record<TrainingPhaseCode, string> = {
   descarga: "Descarga",
   transicion: "Transición",
   mantenimiento: "Mantenimiento",
+};
+
+/** Los códigos de fase que tienen frase sugerida en `NOTE_BY_PHASE`. */
+export type MacroPhaseCode =
+  | "base"
+  | "especifico"
+  | "pico"
+  | "descarga"
+  | "transicion";
+
+/**
+ * La SUGERENCIA de arranque del «Objetivo del bloque», por fase: la pinta en
+ * gris `components/periodization/mesocycle-mode-panel.tsx` mientras
+ * `mesocycles.coach_block_objective` está vacío. No se guarda nunca sola. Se
+ * indexa por el `code` REAL de `training_phases` del mesociclo: un mismo
+ * código sugiere siempre la MISMA frase.
+ */
+export const NOTE_BY_PHASE: Record<MacroPhaseCode, string> = {
+  base: "Base aeróbica con volumen progresivo",
+  especifico: "Trabajo específico de la prueba",
+  pico: "Pico de carga específica",
+  descarga: "Afinamiento (taper) hasta el día del evento",
+  transicion: "Transición post-competición (fin de temporada)",
 };
 
 export function isTrainingPhaseCode(v: unknown): v is TrainingPhaseCode {

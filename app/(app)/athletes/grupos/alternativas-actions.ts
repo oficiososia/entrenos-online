@@ -8,7 +8,6 @@
  * a sus atletas (`aplicarCambiosDelGrupoTrasEscribir`, fase 4).
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -23,17 +22,11 @@ import {
 } from "@/lib/grupos/alternativas-del-hueco-queries";
 import type { Alternativa } from "@/lib/grupos/alternativas-del-hueco";
 import { aplicarCambiosDelGrupoTrasEscribir, planDeLaSesionDelGrupo } from "@/lib/grupos/plan-del-grupo-escritura";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
 
 const UUID = z.string().uuid();
-
-function revalidarPlan(grupoId: string): void {
-  revalidatePath(`/athletes/grupos/${grupoId}`, "page");
-  revalidatePath("/periodization/[id]", "page");
-  revalidatePath("/temporada/atleta/[id]", "page");
-  revalidatePath("/temporada/grupo/[id]", "page");
-}
 
 /** Tras cambiar la sesión del grupo: a sus atletas, sin hacer fallar lo guardado. */
 async function aplicarSolo(supabase: Awaited<ReturnType<typeof createClient>>, huecoId: string): Promise<void> {
@@ -80,7 +73,7 @@ export async function elegirAlternativaAction(
   const r = await elegirAlternativa(supabase, g.data, h.data, a.data);
   if (!r.ok) return r;
   await aplicarSolo(supabase, h.data);
-  revalidarPlan(g.data);
+  refrescarTemporada();
   return r;
 }
 
@@ -106,6 +99,6 @@ export async function deshacerAlternativaAction(grupoId: string, d: z.input<type
   const r = await deshacerAlternativa(supabase, x.data);
   if (!r.ok) return r;
   await aplicarSolo(supabase, x.data.huecoId);
-  revalidarPlan(g.data);
+  refrescarTemporada();
   return r;
 }

@@ -18,8 +18,8 @@
  * lib/ai/tools.ts (get_active_periodization, summarize_microcycle) y desde
  * Client Components ("use client") vía `import type` para el enum de estado.
  *
- * Sin "use client" ni "server-only" a propósito — mismo motivo documentado en
- * lib/periodization/validation-queue.ts (P0, commit 6c3e2a8): Next.js trata
+ * Sin "use client" ni "server-only" a propósito — P0,
+ * commit 6c3e2a8: Next.js trata
  * TODOS los exports de un módulo "use client" como client references, así que
  * un Server Component que llame a una función pura importada de un módulo así
  * crashea SIEMPRE en render de servidor. Este módulo es plano para poder

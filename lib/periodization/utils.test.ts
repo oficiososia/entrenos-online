@@ -163,11 +163,12 @@ describe("parseDate (estricto: mata el 'NaN-NaN-NaN' silencioso)", () => {
   });
 });
 
-describe("shiftIso (EL desplazamiento ISO del dominio; nació en mesocycle-structure.ts)", () => {
+describe("shiftIso (EL desplazamiento ISO del dominio)", () => {
   it("suma y resta días a nivel cadena", () => {
     expect(shiftIso("2026-01-05", 6)).toBe("2026-01-11");
     expect(shiftIso("2026-01-05", -7)).toBe("2025-12-29");
     expect(shiftIso("2026-01-05", 0)).toBe("2026-01-05");
+    expect(shiftIso("2026-03-02", -28)).toBe("2026-02-02");
   });
 
   it("cruza meses y años igual que hacían las 3 copias privadas con fechas bien formadas", () => {

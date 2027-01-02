@@ -256,18 +256,14 @@ export async function saveApprovedCells(
  * los dos en la misma escritura sería servir setenta entrenos suyos y treinta
  * inventados como si fueran lo mismo.
  *
- * ## Por qué se escribe por `setLadderCore` y no por las otras dos puertas
+ * ## Por qué se escribe por `setLadderCore` y no por la otra puerta
  *
- * - `upsertCatalogCell` **no añade un peldaño: pisa el `variation_index = 1`**
- *   del nivel, y encima marca `level_locked` o propaga a la familia entera
- *   según el nivel. Importar por ahí machacaría el peldaño 1 del entrenador
- *   diez veces por celda.
  * - `upsertCellWithStructureCore` inserta en `max + 1`. No pisa nada, pero
  *   **no sabe escribir en una coordenada concreta**, y aquí la coordenada es
  *   justo el dato que traemos: `10N.TOP` es el peldaño 10, no «el siguiente».
  * - `setLadderCore` escribe por `(block_id, variation_index)` EXACTOS, hace
  *   upsert del bloque por su coordenada, no toca `level_locked` y no propaga.
- *   Es la única de las tres que hace lo que hay que hacer aquí.
+ *   Es la que hace lo que hay que hacer aquí.
  */
 
 const sufijosSchema = z.record(z.string().max(20), z.string().max(60)).optional();

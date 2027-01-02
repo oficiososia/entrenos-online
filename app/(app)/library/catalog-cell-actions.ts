@@ -1,8 +1,8 @@
 "use server";
 
 /**
- * Server actions de edición de la matriz del catálogo: guardar o vaciar una casilla
- * (upsertCatalogCell, clearCatalogCell y sus versiones por lote), fijar la escalera
+ * Server actions de edición de la matriz del catálogo: guardar casillas en lote
+ * (upsertCatalogCellsBatch), vaciarlas (clearCatalogCell y su lote), fijar la escalera
  * (setCatalogLadder) y bloquear niveles o peldaños (toggleLevelLock,
  * togglePeldanoLock). Invalidan la caché de la biblioteca con `updateTag`.
  *
@@ -32,7 +32,6 @@ import {
   SCAFFOLD_LEVELS,
 } from "@/lib/library/catalog-scaffold";
 import {
-  upsertCellCore,
   upsertCellsBatchCore,
   clearCellCore,
   clearCellsBatchCore,
@@ -84,18 +83,12 @@ const cellCoordSchema = z.object({
 /**
  * GUARDAR NO DESTRUYE — el "sí, quiero perderlo" del entrenador.
  *
- * Vive en el esquema de cada acción de guardado (celda, lote, escalera) y NO
+ * Vive en el esquema de cada acción de guardado (lote, escalera) y NO
  * en el núcleo: el núcleo mide y para; QUIÉN puede levantar el freno es una
  * decisión de esta frontera. Sin el flag, un guardado que reduzca la
  * estructura guardada se para y devuelve cuánto se perdería.
  */
 const confirmarPerdidaSchema = z.boolean().optional();
-
-const upsertCellSchema = cellCoordSchema.extend({
-  text: z.string().trim().min(1, "Escribe el contenido de la celda").max(4000),
-  name: z.string().trim().max(120).optional(),
-  confirmar_perdida: confirmarPerdidaSchema,
-});
 
 const batchCellSchema = z.object({
   discipline_code: z.enum(DISCIPLINE_CODES),
@@ -143,7 +136,6 @@ const setLadderSchema = cellCoordSchema.extend({
   confirmar_perdida: confirmarPerdidaSchema,
 });
 
-export type UpsertCatalogCellInput = z.input<typeof upsertCellSchema>;
 export type ClearCatalogCellInput = z.input<typeof cellCoordSchema>;
 export type UpsertCatalogCellsBatchInput = z.input<typeof batchCellSchema>;
 export type ClearCatalogCellsBatchInput = z.input<typeof batchClearSchema>;
@@ -271,59 +263,6 @@ async function handleDerivedSave(
 }
 
 /* -------------------------------------------------------------------------- */
-/* upsertCatalogCell (texto único, variation_index=1)                          */
-/* -------------------------------------------------------------------------- */
-
-export async function upsertCatalogCell(
-  input: UpsertCatalogCellInput,
-): Promise<ActionResult<CellSaveData>> {
-  const user = await requireCoach();
-  const parsed = upsertCellSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
-  }
-  const { text, name, confirmar_perdida, ...coord } = parsed.data;
-  const supabase = await createClient();
-
-  // try/catch: cualquier excepción (red, propagación, locks) se traduce a
-  // { ok:false, error } para NO romper el contrato del resto del fichero — si
-  // rompiera, el `if (!res.ok)` del cliente nunca se alcanza y "Guardando…"
-  // queda colgado (P1-11).
-  try {
-    // 1. Escritura del bloque (núcleo sin cambios).
-    // `coach_authored`: esta acción es la celda de la cuadrícula del catálogo —
-    // el entrenador la ha tecleado. Ojo con el orden de los argumentos: `source`
-    // va ANTES de `name`.
-    const out = await upsertCellCore(supabase, user.id, coord as CellCoord, text, "coach_authored", name, {
-      confirmarPerdida: confirmar_perdida,
-    });
-    if (!out.ok) return out;
-
-    const blockId = out.data.block_id;
-
-    // 2. El nivel del AUTOR es la semilla: no se canda y NO se propaga (bajar
-    //    es un botón suyo). Cualquier otro nivel escrito a mano se canda.
-    const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
-    if (coord.level_n !== anchorLevel) {
-      // No es el nivel del autor: override manual del nivel derivado.
-      // Solo marcamos el bloque; la variation_index=1 (peldaño base) ya está en
-      // la DB pero NO marcamos peldano_locked aquí porque upsertCellCore escribe
-      // solo el bloque (no rota peldaños individuales con IDs recuperables sin
-      // una query adicional). El lock de nivel es suficiente para el override:
-      // la propagación ya respeta level_locked y no pisará este bloque.
-      const derived = await handleDerivedSave(supabase, blockId);
-      if (!derived.ok) return derived;
-    }
-
-    bustCache(user.id);
-    return { ok: true, data: { block_id: blockId, ...(out.aviso ? { aviso: out.aviso } : {}) } };
-  } catch (err) {
-    console.error("[upsertCatalogCell]", err);
-    return { ok: false, error: "No se pudo guardar la celda. Inténtalo de nuevo." };
-  }
-}
-
-/* -------------------------------------------------------------------------- */
 /* upsertCatalogCellsBatch (fill-down / paste / columna)                      */
 /* -------------------------------------------------------------------------- */
 
@@ -445,8 +384,8 @@ export async function setCatalogLadder(
 
     const blockId = out.data.block_id;
 
-    // 2. Igual que `upsertCatalogCell`: el nivel del autor ni se canda ni
-    //    propaga; los demás se candan, nivel y peldaños escritos.
+    // 2. El nivel del AUTOR es la semilla: ni se canda ni propaga (bajar es un
+    //    botón suyo). Los demás se candan, nivel y peldaños escritos.
     const anchorLevel = await resolveAuthorAnchorLevel(supabase, user.id, coord as CellCoord);
     if (coord.level_n !== anchorLevel) {
       // No es el nivel del autor: override manual con escalera → marcar el nivel

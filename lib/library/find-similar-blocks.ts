@@ -1,5 +1,5 @@
 /**
- * RAG retrieval para el AI Progression Proposer.
+ * Bloques parecidos del catálogo, como ejemplos para regenerar uno vacío.
  *
  * `findSimilarBlocks` devuelve hasta N (default 3) blocks del catálogo que YA
  * tienen `progression_rules` definidas y que son SIMILARES al block objetivo
@@ -8,8 +8,8 @@
  *   - misma `zone_id` (preferido, suma +2 al score)
  *   - solapamiento en tags `fisiologico` (cada tag compartido suma +1)
  *
- * Estos blocks se inyectan luego como ejemplos few-shot en el prompt del LLM
- * que propone las reglas.
+ * Estos blocks se inyectan luego como ejemplos few-shot en el prompt del LLM.
+ * La llama `app/api/ai/regenerate-block-structure/route.ts`.
  *
  * GOTCHA documentada en este repo: los joins inner (`mesocycles!inner(...)`)
  * de PostgREST pueden devolver resultados vacíos en silencio cuando el filtro
@@ -114,8 +114,7 @@ export async function findSimilarBlocks(
   //    de mayor `variation_index` por la migration 20260608150000) y
   //    `family_id`: este último es lo que permite resolver la estructura REAL
   //    del canónico en el paso 6 — ver `fetchCanonicalStructure` más abajo.
-  //    P0 fix: mismo bug que `app/api/ai/propose-progression/route.ts` arregló
-  //    para el block OBJETIVO — para familias multi-peldaño,
+  //    P0 fix: para familias multi-peldaño,
   //    `workout_blocks.structure` puede ser un parse degenerado (un placeholder
   //    tipo "1 metro" con el texto real en `note`), así que ya no basta con
   //    leer este campo tal cual para los ejemplos few-shot.
@@ -252,10 +251,7 @@ export async function findSimilarBlocks(
 
   // 6. Mapear a output. La `structure` de cada finalista se resuelve al
   //    canónico REAL (ver `fetchCanonicalStructure`) en vez de usar
-  //    `c.structure` (el campo del block) directamente — mismo P0 fix que
-  //    `app/api/ai/propose-progression/route.ts` aplicó para el block
-  //    objetivo, ahora también para los ejemplos few-shot que se muestran al
-  //    lado. Solo tocamos los `limit` finalistas (no los 20 del pool).
+  //    `c.structure` (el campo del block) directamente. Solo tocamos los `limit` finalistas (no los 20 del pool).
   const finalists = scored.slice(0, limit)
   return Promise.all(
     finalists.map(async (s) => {
@@ -292,15 +288,13 @@ export async function findSimilarBlocks(
  * usarla como ejemplo few-shot — en vez de `workout_blocks.structure`
  * directamente.
  *
- * P0 fix: esta función RAG alimenta al LLM (vía `/api/ai/propose-progression`)
- * con blocks "similares" como ejemplos few-shot de cómo lucen una `structure`
+ * P0 fix: esta función RAG alimenta al LLM (vía
+ * `/api/ai/regenerate-block-structure`) con blocks "similares" como ejemplos few-shot de cómo lucen una `structure`
  * y sus `progression_rules` ya calibradas. Para familias multi-peldaño,
  * `workout_blocks.structure` puede ser un parse degenerado — un único
  * `interval` placeholder (p.ej. "1 metro") con el texto real del entreno en
  * `note` (ver el modo de fallo de `lib/workouts/parser.ts`) — así que el LLM
- * aprendía la forma EQUIVOCADA a partir de los ejemplos. Replica la lógica de
- * `fetchCanonicalStructure` en `app/api/ai/propose-progression/route.ts` (que
- * ya arregló esto para el block OBJETIVO, no para los ejemplos de referencia):
+ * aprendía la forma EQUIVOCADA a partir de los ejemplos. Lo que hace:
  *
  * 1. Si el block pertenece a una familia (`family_id`), busca el
  *    `canonical_block_id` (N10) de esa familia: el coach define el workout en

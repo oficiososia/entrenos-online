@@ -27,7 +27,7 @@ describe("toMethodologyPhaseCode — base phase", () => {
   });
 
   it("'descarga' → 'race' (taper: volumen recortado MANTENIENDO intensidad — Bosquet/Mujika)", () => {
-    // buildDefaultMacro crea el meso descarga como taper pre-carrera: su
+    // El meso de descarga es el taper pre-carrera: su
     // distribución de intensidad es la de competición; el recorte de volumen
     // lo ejecutan PHASE_VOLUME_FACTOR.taper + taperWeekPlan, no las zonas.
     expect(toMethodologyPhaseCode("descarga")).toBe("race");

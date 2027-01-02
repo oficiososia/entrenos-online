@@ -128,8 +128,8 @@ tabla no se publicaba: era falso.
   que 1 h de carrera por tiempo, pero por ECO se **invierten** (3 h bici × 0,5 = 1,5
   unidades-tiempo; 1 h carrera × 1,0 = 1,0; y la intensidad pondera aún más). Una semana
   puede tener un reparto de horas dominado por la bici y un reparto de **carga ECO**
-  dominado por la carrera. El planificador hace explícito este contraste
-  (`compareEcoVsHours` en `lib/planning/eco-load.ts`).
+  dominado por la carrera. El ECO por disciplina de una semana
+  lo da `weeklyEcoLoad` (`lib/planning/eco-load.ts`).
 
 - **ECO vs TSS.** El TSS (TrainingPeaks) es **mono-disciplina por diseño** (cada
   disciplina tiene su propio TSS basado en su umbral, y sumarlos entre deportes es

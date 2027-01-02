@@ -14,8 +14,6 @@
  * new-workout-suggestion-card) y components/periodization/periodization-proposals-panel.tsx.
  */
 
-import { revalidatePath } from "next/cache";
-
 import { requireCoach } from "@/lib/auth";
 import { logEvent } from "@/lib/logger";
 import {
@@ -40,6 +38,7 @@ import { generateAllVariations } from "@/lib/library/variation-cache";
 import { updateFamilyProgress } from "@/lib/planning/family-progress";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos de retorno                                                           */
@@ -66,7 +65,7 @@ export type AcceptBatchData = {
 
 /**
  * Busca el `periodization_id` asociado al microciclo de una propuesta. Lo
- * usamos para revalidar la página de detalle de periodización.
+ * devuelven las actions que crean la sesión, para enlazar a su plan.
  */
 async function getPeriodizationIdForProposal(
   proposalId: string,
@@ -134,40 +133,6 @@ async function getPeriodizationIdsForBatch(
     if (periodizationId) ids.add(periodizationId);
   }
   return Array.from(ids);
-}
-
-/** Como getPeriodizationIdsForBatch pero por lista de proposal_ids (para el
- * rechazo masivo, que opera por propuesta y no por lote). Una sola query. */
-async function getPeriodizationIdsForProposals(
-  proposalIds: string[],
-): Promise<string[]> {
-  if (proposalIds.length === 0) return [];
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("ai_workout_proposals")
-    .select(
-      "microcycle_id, microcycles!inner ( mesocycles!inner ( periodization_id ) )",
-    )
-    .in("id", proposalIds);
-
-  if (error || !data) return [];
-
-  const ids = new Set<string>();
-  for (const row of data) {
-    const micro = row.microcycles as unknown as
-      | { mesocycles: { periodization_id: string } | null }
-      | null;
-    const periodizationId = micro?.mesocycles?.periodization_id;
-    if (periodizationId) ids.add(periodizationId);
-  }
-  return Array.from(ids);
-}
-
-function revalidatePeriodization(periodizationId: string | null): void {
-  revalidatePath("/periodization", "page");
-  if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
-  }
 }
 
 /**
@@ -319,7 +284,7 @@ export async function acceptProposal(
     return { ok: false, error: "No hemos podido aceptar la propuesta." };
   }
 
-  revalidatePeriodization(periodizationId);
+  refrescarTemporada();
 
   // Actualizar progreso de familia SOLO tras la aceptación real (no al generar propuestas).
   // Fire-and-forget: el progreso no es crítico para la respuesta al coach.
@@ -399,9 +364,8 @@ export async function rejectProposal(
     return { ok: false, error: "Propuesta no disponible." };
   }
 
-  // Revalida la página del plan (panel de propuestas).
-  const periodizationIdForReject = await getPeriodizationIdForProposal(parsed.data);
-  revalidatePeriodization(periodizationIdForReject);
+  // El panel de propuestas vive en la Temporada.
+  refrescarTemporada();
 
 
   logEvent({
@@ -486,12 +450,7 @@ export async function acceptProposalBatch(
     return { ok: false, error: EMPTY_BATCH_ERROR };
   }
 
-  for (const id of periodizationIds) {
-    revalidatePeriodization(id);
-  }
-  if (periodizationIds.length === 0) {
-    revalidatePath("/periodization", "page");
-  }
+  refrescarTemporada();
 
   // Actualizar progreso de familia SOLO tras la aceptación real del batch.
   // Fire-and-forget: el progreso no es crítico para la respuesta al coach.
@@ -587,13 +546,7 @@ export async function acceptAllProposalBatches(
   // enseñando propuestas que ya no están pending (el patrón de bug conocido
   // "server action OK pero vista sin refrescar").
   if (summary.acceptedBatches === 0) {
-    const periodizationIds = await getPeriodizationIdsForBatch(uniqueIds[0]);
-    for (const id of periodizationIds) {
-      revalidatePeriodization(id);
-    }
-    if (periodizationIds.length === 0) {
-      revalidatePath("/periodization", "page");
-    }
+    refrescarTemporada();
   }
 
   logEvent({
@@ -650,11 +603,6 @@ export async function rejectProposalsBulk(
   }
   const uniqueIds = [...new Set(parsed.data)];
 
-  // Periodizaciones afectadas ANTES del update (mismo orden que
-  // acceptProposalBatch; tras el update la join seguiría funcionando, pero
-  // así el flujo es idéntico al de los hermanos).
-  const periodizationIds = await getPeriodizationIdsForProposals(uniqueIds);
-
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ai_workout_proposals")
@@ -680,12 +628,7 @@ export async function rejectProposalsBulk(
 
   const rejectedCount = data?.length ?? 0;
 
-  for (const id of periodizationIds) {
-    revalidatePeriodization(id);
-  }
-  if (periodizationIds.length === 0) {
-    revalidatePath("/periodization", "page");
-  }
+  refrescarTemporada();
 
   logEvent({
     event: "proposal.plan_reject",
@@ -723,8 +666,6 @@ export async function undoProposalAcceptance(
     return { ok: false, error: "ID de propuesta no válido." };
   }
 
-  const periodizationId = await getPeriodizationIdForProposal(parsed.data);
-
   const supabase = await createClient();
   const { error } = await supabase.rpc("undo_accept_proposal", {
     p_proposal_id: parsed.data,
@@ -756,7 +697,7 @@ export async function undoProposalAcceptance(
     return { ok: false, error: "No hemos podido deshacer la aceptación." };
   }
 
-  revalidatePeriodization(periodizationId);
+  refrescarTemporada();
 
   logEvent({
     event: "proposal.undo",
@@ -837,7 +778,7 @@ export async function acceptNewWorkoutProposal(
     };
   }
 
-  revalidatePeriodization(periodizationId);
+  refrescarTemporada();
 
   const result = data as { workout_id: number; assignment_id: string };
 
@@ -1050,7 +991,7 @@ export async function acceptAsCustom(
   }
 
   const periodizationId = await getPeriodizationIdForProposal(parsed.data);
-  revalidatePeriodization(periodizationId);
+  refrescarTemporada();
 
   logEvent({
     event: "proposal.accept_as_custom",

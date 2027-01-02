@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   assignmentsToComplianceInput,
-  computeMethodologyDivergence,
   computeMicrocycleCompliance,
   type AssignmentLike,
 } from "@/lib/methodologies/compliance";
@@ -673,73 +672,5 @@ describe("computeMicrocycleCompliance — edge case: target_pct=0 and plan_pct=0
     expect(z3.plan_pct).toBe(0);
     expect(z3.delta).toBe(0);
     expect(z3.status).toBe("ok");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// FASE 3 §4.1 — el aviso de divergencia, y la regla que hace que no mienta
-// ---------------------------------------------------------------------------
-
-describe("computeMethodologyDivergence — se avisa con el número, nunca se rechaza", () => {
-  const METHODOLOGY = [
-    { zone_code: "Z1", target_pct: 20 },
-    { zone_code: "Z2", target_pct: 70 },
-    { zone_code: "Z3", target_pct: 7 },
-    { zone_code: "Z4", target_pct: 3 },
-  ];
-  const LABELS = { methodologyName: "Polarizado 80/20", phaseLabel: "base" };
-
-  it("bloque declarado por el entrenador: nombra las zonas y da los DOS números", () => {
-    const plan = [
-      { zone_code: "Z1", target_pct: 35, source: "coach_block" as const },
-      { zone_code: "Z2", target_pct: 45, source: "coach_block" as const },
-      { zone_code: "Z3", target_pct: 15, source: "coach_block" as const },
-      { zone_code: "Z4", target_pct: 5, source: "coach_block" as const },
-    ];
-    const d = computeMethodologyDivergence(plan, METHODOLOGY, LABELS);
-    expect(d).not.toBeNull();
-    expect(d!.zones.map((z) => z.zone_code)).toEqual(["Z2", "Z1", "Z3"]);
-    // (|+15| + |−25| + |+8| + |+2|) / 2 = 25 pp de distancia total.
-    expect(d!.total_delta_pct).toBe(25);
-    expect(d!.message).toContain("Polarizado 80/20");
-    expect(d!.message).toContain("Z2 70% → 45%");
-    // El reparto YA se aplicó: el aviso informa, no pide permiso ni bloquea.
-    expect(d!.message).toContain("Manda tu reparto");
-  });
-
-  it("reparto puesto por la metodología: NO se avisa (no hay nada que avisar)", () => {
-    const plan = METHODOLOGY.map((t) => ({ ...t, source: "methodology" as const }));
-    expect(computeMethodologyDivergence(plan, METHODOLOGY, LABELS)).toBeNull();
-  });
-
-  it("ANDAMIO sin metodología: NO se avisa — sin juez, no hay contra qué divergir", () => {
-    const plan = [
-      { zone_code: "Z1", target_pct: 35, source: "scaffold" as const },
-      { zone_code: "Z2", target_pct: 45, source: "scaffold" as const },
-      { zone_code: "Z3", target_pct: 20, source: "scaffold" as const },
-    ];
-    expect(computeMethodologyDivergence(plan, METHODOLOGY, LABELS)).toBeNull();
-    // ...y tampoco cuando directamente no hay plantilla con la que comparar.
-    const declared = plan.map((p) => ({ ...p, source: "coach_block" as const }));
-    expect(computeMethodologyDivergence(declared, [], LABELS)).toBeNull();
-  });
-
-  it("desviación por debajo del umbral: silencio (un aviso por 2 pp es ruido)", () => {
-    const plan = [
-      { zone_code: "Z1", target_pct: 22, source: "coach_block" as const },
-      { zone_code: "Z2", target_pct: 68, source: "coach_block" as const },
-      { zone_code: "Z3", target_pct: 7, source: "coach_block" as const },
-      { zone_code: "Z4", target_pct: 3, source: "coach_block" as const },
-    ];
-    expect(computeMethodologyDivergence(plan, METHODOLOGY, LABELS)).toBeNull();
-  });
-
-  it("sin procedencia (filas viejas): se tratan como de la metodología → no se avisa", () => {
-    const plan = [
-      { zone_code: "Z1", target_pct: 35 },
-      { zone_code: "Z2", target_pct: 45 },
-      { zone_code: "Z3", target_pct: 20 },
-    ];
-    expect(computeMethodologyDivergence(plan, METHODOLOGY, LABELS)).toBeNull();
   });
 });

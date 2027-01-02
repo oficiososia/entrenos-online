@@ -182,6 +182,24 @@ describe("runExpertChecks", () => {
 /* oversell, tope de continuo (estructura-sesion-validez.md §7.2)             */
 /* -------------------------------------------------------------------------- */
 
+describe("runExpertChecks — la forma del main NUNCA penaliza (estructura-sesion-validez.md §7.6)", () => {
+  it.each([1, 3, 5, 7, 9, 10])("N%i con main recto → ningún issue atribuible a la forma", (levelN) => {
+    const s = session([
+      interval(400, "Z1", { stroke: "crol" }),
+      {
+        type: "repeat",
+        reps: 8,
+        children: [interval(100, "Z4", { stroke: "crol", mode: "nado" }), { type: "rest", duration_s: 15 }],
+      },
+      interval(300, "Z1", { stroke: "crol" }),
+    ]);
+    const deForma = runExpertChecks(s, { declaredZone: "Z4", levelN }).filter((i) =>
+      /forma|complej|recto|piramide|roto|compuesto/i.test(i.id + " " + i.message),
+    );
+    expect(deForma).toEqual([]);
+  });
+});
+
 describe("runExpertChecks — F1b calentamiento fuera de [piso, techo]", () => {
   it("calentamiento insuficiente (<400m) → issue P1 en progresion_intensidad", () => {
     const s = session([

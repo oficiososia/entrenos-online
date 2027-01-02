@@ -2,9 +2,8 @@
 
 /**
  * Server actions de periodizaciones, en cuatro grupos: crear un plan
- * (createPeriodization); mesociclos y microciclos (updateMesocycle, updateMicrocycleTargetTss); asignaciones
- * (assignWorkout, assignSession, updateAssignment, deleteAssignment,
- * moveAssignment);
+ * (createPeriodization); microciclos (updateMicrocycleTargetTss); asignaciones
+ * (assignWorkout, assignSession, updateAssignment, moveAssignment);
  * y duplicación de una semana a una o varias semanas, con progresión
  * (duplicateMicrocycleAssignments, previewDuplicateWeeks — finas, delegan en
  * lib/periodization/duplicar-semanas.ts).
@@ -28,12 +27,11 @@ import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentCoach, requireCoach } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import {
   assignSessionSchema,
   assignmentCreateSchema,
   assignmentUpdateSchema,
-  mesocycleUpdateSchema,
   microcycleTargetTssSchema,
   periodizationCreateSchema,
   firstZodMessage,
@@ -90,6 +88,7 @@ import { esCambioIndividual } from "@/lib/grupos/cambios-del-atleta";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 export type ActionResult<T = void> =
   | {
@@ -819,73 +818,15 @@ export async function createPeriodization(
   }
   timings.mark("seedMicrocycleZoneTargets");
 
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${data.athlete_id}`, "page");
-  timings.mark("revalidatePath x2");
+  timings.mark("revalidatePath");
   timings.report(__t0);
   return {
     ok: true,
     data: { id: created.id },
     ...(intentWarning ? { warning: intentWarning } : {}),
   };
-}
-
-// ---------------------------------------------------------------------------
-// updateMesocycle
-// ---------------------------------------------------------------------------
-
-export async function updateMesocycle(
-  id: string,
-  payload: {
-    phase_id: number;
-    start_date: string;
-    end_date: string;
-    weekly_hours_target?: number | null;
-  },
-): Promise<ActionResult> {
-  const parsed = mesocycleUpdateSchema.safeParse(payload);
-  if (!parsed.success) {
-    return { ok: false, error: firstZodMessage(parsed.error) };
-  }
-
-  // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership vía
-  // mesocycles→periodizations→athletes.coach_id).
-  const user = await getCurrentCoach();
-  if (!user) {
-    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
-  }
-
-  const supabase = await createClient();
-  // `.select(...)` SIN `.single()`: si el id no existe o es ajeno (RLS lo
-  // oculta) el UPDATE no toca ninguna fila. Con `.single()` eso llegaba como un
-  // error genérico de PostgREST (PGRST116) confundible con un fallo real de BD;
-  // comprobar `data.length` distingue "no encontrado" de "error de BD".
-  const { data, error: fetchErr } = await supabase
-    .from("mesocycles")
-    .update({
-      phase_id: parsed.data.phase_id,
-      start_date: parsed.data.start_date,
-      end_date: parsed.data.end_date,
-      weekly_hours_target: parsed.data.weekly_hours_target ?? null,
-    })
-    .eq("id", id)
-    .select("periodization_id");
-
-  if (fetchErr) {
-    console.error("[updateMesocycle]", fetchErr);
-    return { ok: false, error: "No hemos podido actualizar el mesociclo." };
-  }
-
-  const meso = data?.[0];
-  if (!meso) {
-    return {
-      ok: false,
-      error: "No hemos encontrado ese mesociclo (o no es tuyo).",
-    };
-  }
-
-  revalidatePath(`/periodization/${meso.periodization_id}`, "page");
-  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -899,7 +840,7 @@ export async function updateMesocycle(
  * (chain: microcycles → mesocycles → periodizations.athlete_id ↔ coach_id).
  *
  * Revalida la página del atleta (donde se muestra el TSS target visible) y
- * la propia periodización (donde el coach edita).
+ * la Temporada (donde el coach edita).
  */
 export async function updateMicrocycleTargetTss(
   microcycleId: string,
@@ -922,7 +863,6 @@ export async function updateMicrocycleTargetTss(
       `
       id,
       mesocycles!inner (
-        periodization_id,
         periodizations!inner ( athlete_id )
       )
     `,
@@ -936,14 +876,12 @@ export async function updateMicrocycleTargetTss(
 
   const row = data as unknown as {
     mesocycles: {
-      periodization_id: string;
       periodizations: { athlete_id: string };
     };
   };
-  const periodizationId = row.mesocycles.periodization_id;
   const athleteId = row.mesocycles.periodizations.athlete_id;
 
-  revalidatePath(`/periodization/${periodizationId}`, "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${athleteId}`, "page");
   return { ok: true };
 }
@@ -1013,7 +951,7 @@ export async function assignWorkout(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
   return {
     ok: true,
@@ -1076,7 +1014,7 @@ export async function assignSession(payload: {
   const periodizationId = meso?.periodization_id ?? "";
 
   if (periodizationId) {
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   }
   return {
     ok: true,
@@ -1176,50 +1114,8 @@ export async function updateAssignment(
     } | null;
   };
   const pid = nested.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`, "page");
+  if (pid) refrescarTemporada();
   return warning ? { ok: true, warning } : { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// deleteAssignment
-// ---------------------------------------------------------------------------
-
-export async function deleteAssignment(id: string): Promise<ActionResult> {
-  await requireCoach();
-  const supabase = await createClient();
-
-  const { data: existing, error: fetchErr } = await supabase
-    .from("workout_assignments")
-    .select("microcycle_id, microcycles ( mesocycles ( periodization_id ) )")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (fetchErr) {
-    console.error("[deleteAssignment] fetch", fetchErr);
-  }
-  // Borrar en un atleta una sesión del plan de su grupo deja una LÁPIDA (D3):
-  // el grupo no se la vuelve a poner y se ve que la quitaste.
-  await apuntarCambioAMano(supabase, { assignmentId: id });
-  const delGrupo = await antesDeTocarFila(supabase, id);
-
-  const { error } = await supabase
-    .from("workout_assignments")
-    .delete()
-    .eq("id", id);
-
-  if (error) {
-    console.error("[deleteAssignment]", error);
-    return { ok: false, error: "No hemos podido eliminar la asignación." };
-  }
-  await registrarCambioIndividual(supabase, delGrupo, "quitar");
-
-  const nested = existing as unknown as {
-    microcycles: { mesocycles: { periodization_id: string } | null } | null;
-  } | null;
-  const pid = nested?.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`, "page");
-
-  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -1321,7 +1217,7 @@ export async function moveAssignment(
   await registrarCambioIndividual(supabase, delGrupo, "mover");
 
   if (periodizationId)
-    revalidatePath(`/periodization/${periodizationId}`, "page");
+    refrescarTemporada();
   return { ok: true };
 }
 
@@ -1365,11 +1261,12 @@ export async function duplicateMicrocycleAssignments(
     ? await conLote(supabase, { periodizationId: plan, tipo: "duplicar" }, pegar)
     : { resultado: await pegar(), loteId: null };
   if (!r.ok) {
-    if (plan) revalidatePath(`/periodization/${plan}`, "page");
+    if (plan) refrescarTemporada();
     return { ok: false, error: r.error };
   }
-  const { periodizationId, ...data } = r.data;
-  revalidatePath(`/periodization/${periodizationId}`, "page");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- el plan no viaja al cliente
+  const { periodizationId: _plan, ...data } = r.data;
+  refrescarTemporada();
   return { ok: true, data: { ...data, loteId } };
 }
 

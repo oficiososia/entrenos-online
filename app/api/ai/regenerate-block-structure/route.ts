@@ -11,8 +11,6 @@
  * NO PERSISTE: devuelve la propuesta para que el usuario la revise en la UI
  * (Stage 7E). Esta ruta SOLO regenera bloques vacíos (structure IS NULL); si el
  * bloque ya tiene structure, responde 422.
- *
- * Pattern: mirror exacto de `/api/ai/propose-progression`.
  */
 
 import { generateObject } from "ai";
@@ -181,7 +179,7 @@ export async function POST(req: Request) {
   // 4. Sanidad: SOLO regenera bloques vacíos (structure IS NULL).
   if (block.structure !== null && block.structure !== undefined) {
     return new Response(
-      "Este bloque ya tiene structure. Usa /api/ai/propose-progression u otro endpoint para modificarla — este endpoint sólo regenera bloques vacíos.",
+      "Este bloque ya tiene structure: este endpoint sólo regenera bloques vacíos. Para cambiarlo, edita el entreno en la biblioteca.",
       { status: 422 },
     );
   }

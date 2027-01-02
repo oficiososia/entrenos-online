@@ -17,7 +17,6 @@
  * el reporte de la Fase 5.
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -27,6 +26,7 @@ import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import type { ZoneTargets } from "@/lib/periodization/foto-copilot-helpers";
 import { aplicarDeltaDeObjetivo } from "@/lib/periodization/objetivo-de-periodo";
 import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -364,7 +364,7 @@ export async function acceptPeriodObjective(input: {
     return { ok: false, error: `Objetivo aceptado pero fallo el re-render de la foto: ${fillResult.error}` };
   }
 
-  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true, microcyclesLocked };
 }
 
@@ -385,7 +385,7 @@ export async function discardPeriodObjective(input: {
   if (error) {
     return { ok: false, error: error.message };
   }
-  revalidatePath(`/periodization/${input.periodizationId}`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
 

@@ -21,7 +21,6 @@
  * accept.
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -34,6 +33,7 @@ import {
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import type { ComposeMesocycleResult } from "@/lib/periodization/compose-mesocycle";
 import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /* -------------------------------------------------------------------------- */
 /* Schemas — espejo zod del ComposeMesocycleResult                            */
@@ -184,8 +184,7 @@ export async function acceptComposedMesocycle(
     );
   }
 
-  revalidatePath(`/periodization/${periodizationId}`, "page");
-  revalidatePath(`/periodization`);
+  refrescarTemporada();
 
   return {
     ok: true,

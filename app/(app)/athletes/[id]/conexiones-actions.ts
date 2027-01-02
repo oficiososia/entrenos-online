@@ -23,6 +23,7 @@ import { frasePorCadena } from "@/lib/intervals/platforms";
 import { fetchIcuRoster } from "@/lib/intervals/roster";
 import { mensajeDeEmparejado } from "@/lib/intervals/roster-match";
 import { fraseDeLaTraida, traerActividadesDelAtleta } from "@/lib/intervals/traer-actividades";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 export interface ConexionesResult {
   ok: boolean;
@@ -231,7 +232,7 @@ export async function traerActividadesIcu(athleteId: string): Promise<Conexiones
 
   if (resultado.ok) {
     revalidatePath(`/athletes/${athleteId}`, "layout");
-    revalidatePath("/periodization", "layout");
+    refrescarTemporada();
   }
   return { ok: resultado.ok, message: fraseDeLaTraida(resultado) };
 }

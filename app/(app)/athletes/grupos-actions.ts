@@ -36,6 +36,7 @@ import {
   type TecnicaDelMesocicloGuardada,
   type VueltaATemporada,
 } from "@/lib/grupos/por-mesociclo-queries";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
   revalidatePath("/athletes", "page");
@@ -165,7 +166,7 @@ export async function moverAtletasAction(
   if (r.ok) {
     const gruposTocados = new Set<string | null>([grupoId, ...r.data.anteriores.map((p) => p.group_id)]);
     for (const g of gruposTocados) revalidarGrupo(g, r.data.idsMovidos);
-    if (r.data.desvinculados > 0) revalidatePath("/periodization/[id]", "page");
+    if (r.data.desvinculados > 0) refrescarTemporada();
   }
   return r;
 }

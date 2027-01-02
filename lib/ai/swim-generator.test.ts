@@ -91,8 +91,7 @@ import {
   containsCooldownOversell,
 } from "@/lib/ai/swim/session-validity"
 import { buildBrokenSet, mainPatternForLevel, mainVolumeForLevel } from "@/lib/ai/swim/main-patterns"
-import { buildSessionQualityReport } from "@/lib/ai/swim/session-quality-rubric"
-import { volumeRangeForLevel } from "@/lib/ai/swim/expert-checks"
+import { runExpertChecks, volumeRangeForLevel } from "@/lib/ai/swim/expert-checks"
 
 /* Helper: recoge todos los pasos interval (recursivo). */
 function intervals(steps: Step[]): Step[] {
@@ -2116,21 +2115,21 @@ describe("generateSwimSession — impone volumen-en-rango y piso de calentamient
       ],
     })
     const rawCapped = capContinuousUmbral(rawAssembled.structure, 25)
-    const rawReport = buildSessionQualityReport(
+    const rawIssues = runExpertChecks(
       { structure: rawCapped.structure, warnings: [] },
       { declaredZone: "Z4", levelN: 3 },
     )
-    expect(rawReport.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(true)
-    expect(rawReport.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(true)
+    expect(rawIssues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(true)
+    expect(rawIssues.some((i) => i.id === "calentamiento_insuficiente")).toBe(true)
 
     // --- La propuesta REAL (post-fix, generateSwimSession completo) ya no
     // dispara NINGUNO de los dos issues en el juez.
-    const report = buildSessionQualityReport(
+    const issues = runExpertChecks(
       { structure: proposal.structure, warnings: [] },
       { declaredZone: "Z4", levelN: 3 },
     )
-    expect(report.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
-    expect(report.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
+    expect(issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
+    expect(issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
 
     // El volumen final cae DENTRO del rango del nivel (mismo criterio que el juez).
     const { min, max } = sessionVolumeRangeForLevel(3)
@@ -2198,12 +2197,12 @@ describe("generateSwimSession — impone volumen-en-rango y piso de calentamient
     expect(proposal.warnings.some((w) => /Calentamiento de \d+ m por debajo del piso/.test(w))).toBe(false)
     expect(proposal.warnings.some((w) => /fuera del rango N\d+/.test(w))).toBe(false)
 
-    const report = buildSessionQualityReport(
+    const issues = runExpertChecks(
       { structure: proposal.structure, warnings: [] },
       { declaredZone: "Z4", levelN: 5 },
     )
-    expect(report.validez.issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
-    expect(report.validez.issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
+    expect(issues.some((i) => i.id === "volumen_fuera_de_rango")).toBe(false)
+    expect(issues.some((i) => i.id === "calentamiento_insuficiente")).toBe(false)
   })
 })
 

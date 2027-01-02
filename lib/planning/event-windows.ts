@@ -15,9 +15,8 @@
  *
  *   (b) «¿CUÁNTAS SEMANAS dura el MESOCICLO de descarga?» → `taperWeeksForEvent`
  *       El macro es de grano SEMANAL: hay que darle un nº entero de semanas
- *       al bloque de descarga. Fuente ÚNICA del alta de plan: la llaman
- *       `lib/periodization/build-default-macro.ts` y
- *       `lib/methodologies/propose-structure.ts`.
+ *       al bloque de descarga. Fuente ÚNICA: la llama
+ *       `lib/planning/proyeccion-atp.ts`.
  *
  * `taper_days` NO es `taperWeeksForEvent * 7` y no debe reconciliarse: el
  * mesociclo de descarga baja EN RAMPA (así lo hacía el `TAPER_INTENSITY` del
@@ -155,8 +154,7 @@ const AGE_RECOVERY_FACTOR = 1.3;
  *
  * B es "training-through" para distancias normales (taper mínimo 3 días).
  * Para distancias largas el coach DEBERÍA usar A, pero si insiste en B,
- * aplicamos taper proporcional pero menor que A. validateEventLabeling()
- * genera warning sugiriendo subir prioridad para casos sospechosos.
+ * aplicamos taper proporcional pero menor que A.
  */
 const B_TAPER_DAYS: Record<EventDistance, number> = {
   sprint: 3,
@@ -291,11 +289,9 @@ function normalizeDistance(
 
 /**
  * Semanas del mesociclo de DESCARGA (taper) para un evento. **Único** cálculo
- * de semanas de taper del proyecto: lo consumen el formulario de nueva
- * periodización (`taperWeeksFor` → `buildDefaultMacro`), el wizard «Plan IA —
- * fases» (`distributeMesocycles`) y el juez de calidad (`scoreMacroStructure`).
- * Antes había tres cuentas distintas y el mismo atleta recibía un taper u otro
- * según por dónde entrase.
+ * de semanas de taper del proyecto: lo consume la proyección ATP
+ * (`lib/planning/proyeccion-atp.ts`). Antes había tres cuentas distintas y el
+ * mismo atleta recibía un taper u otro según por dónde entrase.
  *
  * Doctrina, en orden de precedencia:
  *
@@ -370,118 +366,4 @@ export function taperWeeksForEvent(input: {
   }
 
   return weeks;
-}
-
-export type EventLabelingWarning = {
-  severity: "error" | "warning" | "info";
-  rule: string;
-  message_es: string;
-};
-
-/**
- * Valida la combinación priority + distance para detectar etiquetados
- * sospechosos (ej: Ironman marcado como B-race).
- *
- * Devuelve array de warnings ordenado por severidad (error → warning → info).
- * Vacío si OK.
- *
- * Reglas:
- *   - A + cualquier distancia → siempre válido
- *   - B + ironman/ultra → warning (muy demandante, sugiere A)
- *   - B + 70.3/marathon → info (exigente, considera A)
- *   - B + resto → OK
- *   - C + half_marathon/70.3/marathon → warning (desgaste físico inevitable)
- *   - C + ironman/ultra → error (no recomendable, mínimo B)
- *   - C + resto → OK
- */
-export function validateEventLabeling(input: {
-  priority: EventPriority;
-  distance: EventDistance;
-}): EventLabelingWarning[] {
-  const { priority, distance } = input;
-
-  if (priority === "A") return [];
-
-  const warnings: EventLabelingWarning[] = [];
-
-  if (priority === "B") {
-    if (distance === "ironman") {
-      warnings.push({
-        severity: "warning",
-        rule: "B+ironman",
-        message_es:
-          "Un Ironman como B-race es muy demandante. Considera marcarlo A o reducir la distancia objetivo.",
-      });
-    } else if (distance === "ultra") {
-      warnings.push({
-        severity: "warning",
-        rule: "B+ultra",
-        message_es:
-          "Un ultra como B-race es muy demandante. Considera marcarlo A o reducir la distancia objetivo.",
-      });
-    } else if (distance === "70.3") {
-      warnings.push({
-        severity: "info",
-        rule: "B+70.3",
-        message_es:
-          "Un 70.3 como B-race es exigente. Asegúrate de que el atleta puede recuperarse rápido.",
-      });
-    } else if (distance === "marathon") {
-      warnings.push({
-        severity: "info",
-        rule: "B+marathon",
-        message_es:
-          "Un maratón como B-race es exigente. Asegúrate de que el atleta puede recuperarse rápido.",
-      });
-    }
-  }
-
-  if (priority === "C") {
-    if (distance === "ironman") {
-      warnings.push({
-        severity: "error",
-        rule: "C+ironman",
-        message_es:
-          "Un Ironman no debería ser C-race. Mínimo B; mejor A. El cuerpo necesita ≥7 días de recuperación.",
-      });
-    } else if (distance === "ultra") {
-      warnings.push({
-        severity: "error",
-        rule: "C+ultra",
-        message_es:
-          "Un ultra no debería ser C-race. Mínimo B; mejor A. El cuerpo necesita ≥7 días de recuperación.",
-      });
-    } else if (distance === "half_marathon") {
-      warnings.push({
-        severity: "warning",
-        rule: "C+half_marathon",
-        message_es:
-          "Un medio maratón como C-race te dejará 2-3 días sin entrenar fuerte por desgaste físico inevitable.",
-      });
-    } else if (distance === "marathon") {
-      warnings.push({
-        severity: "warning",
-        rule: "C+marathon",
-        message_es:
-          "Un maratón como C-race te dejará ~5 días sin entrenar fuerte por desgaste físico inevitable.",
-      });
-    } else if (distance === "70.3") {
-      warnings.push({
-        severity: "warning",
-        rule: "C+70.3",
-        message_es:
-          "Un 70.3 como C-race te dejará ~5 días sin entrenar fuerte por desgaste físico inevitable.",
-      });
-    }
-  }
-
-  // Orden: error → warning → info
-  const order: Record<EventLabelingWarning["severity"], number> = {
-    error: 0,
-    warning: 1,
-    info: 2,
-  };
-  warnings.sort((a, b) => order[a.severity] - order[b.severity]);
-
-  return warnings;
 }

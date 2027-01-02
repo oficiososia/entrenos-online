@@ -27,12 +27,9 @@
  *    plantilla significa.
  *
  *  - `templateToPlanDraft` (relativo → absoluto): ventanas de fecha CONTIGUAS
- *    (`next.start = prev.end + 1`, exactamente como emite
- *    buildAnchoredDefaultMacro y asume mesocycle-structure.ts invariante 5)
- *    de `weeks·7` días cada una, con DOS anclajes:
+ *    (`next.start = prev.end + 1`) de `weeks·7` días cada una, con DOS anclajes:
  *      · `{ kind: "start" }`     — el plan EMPIEZA en la fecha dada (el
- *        primer bloque arranca ahí), como el `startMonday` de
- *        buildDefaultMacro.
+ *        primer bloque arranca ahí).
  *      · `{ kind: "event_end" }` — el ÚLTIMO bloque TERMINA exactamente en la
  *        fecha dada (el taper acaba el día del evento A): la regla de oro de
  *        buildAnchoredDefaultMacro ("la preparación TERMINA en el taper el
@@ -96,8 +93,7 @@ import {
   type DayPreferenceRow,
   type SlotKind,
 } from "./day-preferences";
-import { shiftIso } from "./mesocycle-structure";
-import { daysBetween, formatDate, parseDate } from "./utils";
+import { daysBetween, formatDate, parseDate, shiftIso } from "./utils";
 
 /* -------------------------------------------------------------------------- */
 /* Dominios y topes (fuente única — los consume lib/schemas/plan-templates.ts) */
@@ -129,7 +125,7 @@ export type TemplatePhaseCode = (typeof TEMPLATE_PHASE_CODES)[number];
 export const TEMPLATE_LOADING_PATTERNS = ["4+1", "3+1", "2+1", "1+1", "custom"] as const;
 export type TemplateLoadingPattern = (typeof TEMPLATE_LOADING_PATTERNS)[number];
 
-/** Copia local de los modos de bloque para tuplas as-const (fuente: block-modes.ts) — mismo criterio que mesocycle-structure.ts. */
+/** Copia local de los modos de bloque para tuplas as-const (fuente: block-modes.ts). */
 export const TEMPLATE_BLOCK_MODES = ["base", "calidad", "descarga", "afinamiento"] as const;
 export type TemplateBlockMode = (typeof TEMPLATE_BLOCK_MODES)[number];
 
@@ -160,7 +156,7 @@ export type TemplateEventType = (typeof TEMPLATE_EVENT_TYPES)[number];
 /** Techo de bloques por plantilla (un plan real ronda 3-6; 12 deja holgura sin abrir la puerta a basura). */
 export const MAX_TEMPLATE_BLOCKS = 12;
 
-/** Techo de semanas por bloque — hermano de MAX_INSERT_WEEKS (mesocycle-structure.ts): medio año; más es otro plan. */
+/** Techo de semanas por bloque: medio año; más es otro plan. */
 export const MAX_TEMPLATE_BLOCK_WEEKS = 26;
 
 /** Tope del nombre de plantilla (CHECK de BD `char_length(name) between 1 and 80`). */
@@ -206,7 +202,7 @@ export interface PlanTemplateSpec {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Errores tipados (mismo patrón que StructureFailure en mesocycle-structure) */
+/* Errores tipados                                                            */
 /* -------------------------------------------------------------------------- */
 
 export type PlanTemplateFailureReason =
@@ -371,8 +367,7 @@ export type PlanToTemplateResult =
  * Convierte un plan real en su representación de PLANTILLA relativa.
  *
  * - Orden canónico de bloques = el VISUAL del plan (por start_date, con
- *   order_index de desempate) — mismo criterio que sortByVisualOrder en
- *   mesocycle-structure.ts (order_index no es único ni fiable en BD).
+ *   order_index de desempate): order_index no es único ni fiable en BD.
  * - `weeks` = round(días_inclusivos / 7), mínimo 1: idealiza a semanas
  *   completas tanto el primer bloque con días absorbidos
  *   (buildAnchoredDefaultMacro) como la frontera compartida de la rejilla
@@ -547,9 +542,8 @@ export function templateToPlanDraft(
   }
 
   // Orden canónico: por position (las filas de BD la traen; sin ella, el orden
-  // del array), con el índice original como desempate ESTABLE — mismo saneo de
-  // posiciones duplicadas/con huecos que mesocycle-structure hace con
-  // order_index.
+  // del array), con el índice original como desempate ESTABLE: sanea
+  // posiciones duplicadas o con huecos.
   const ordered = template.blocks
     .map((block, inputIndex) => ({ block, inputIndex }))
     .sort(

@@ -109,7 +109,7 @@ function emphasisZ2BuildPct(foto: PeriodizationFoto): number | null {
  * Segundos planeados de una disciplina en una semana: manda el dato propio de la
  * celda (`plan_volume_by_discipline`); si no lo hay, el respaldo computado desde
  * la rejilla (`plan_volume_computed_by_discipline`) — la MISMA cascada que pinta
- * la Foto (ver `resumen-semana-prevista.ts`). Sin ella la tabla salía vacía en
+ * la Foto. Sin ella la tabla salía vacía en
  * los planes cuya tabla de volumen no estaba rellena.
  */
 function plannedSecondsOf(

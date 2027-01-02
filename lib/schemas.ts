@@ -686,13 +686,6 @@ export const periodizationCreateSchema = z.object({
   event_distance: goalDistanceSchema,
 });
 
-export const mesocycleUpdateSchema = z.object({
-  phase_id: z.number().int().positive(),
-  start_date: dateOnly,
-  end_date: dateOnly,
-  weekly_hours_target: weeklyHoursSchema,
-});
-
 /**
  * Target TSS para un microciclo. Permite NULL para "no fijado".
  * Rango 0..2000 alineado con check constraint de la tabla.

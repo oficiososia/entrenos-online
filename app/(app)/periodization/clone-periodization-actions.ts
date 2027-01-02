@@ -118,6 +118,7 @@ import {
   type InformeClonAtleta,
   type InformeNivelClon,
 } from "@/lib/periodization/varios-atletas";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 /**
  * `partesNoCopiadas` es la mitad honesta del `ok: true`: el plan existe, pero
@@ -1052,7 +1053,7 @@ export async function clonePeriodizationToAthlete(
     }
   }
 
-  revalidatePath("/periodization", "page");
+  refrescarTemporada();
   revalidatePath(`/athletes/${targetAthleteId}`, "page");
   return { ok: true, data: { id: newPeriodizationId, partesNoCopiadas, informeNivel } };
 }

@@ -16,7 +16,7 @@ import { getCurrentCoach } from "@/lib/auth";
 import {
   isMissingColumnError,
   isMissingRelationError,
-} from "@/lib/periodization/validation-queue";
+} from "@/lib/errores-de-esquema";
 import { STRENGTH_REGIMENS, type StrengthRegimen } from "@/lib/strength/catalog";
 import { GYM_EQUIPMENT_FLAGS, parseEquipmentProfile } from "@/lib/athletes/injuries";
 import { materialQueRige } from "@/lib/grupos/material-del-grupo";

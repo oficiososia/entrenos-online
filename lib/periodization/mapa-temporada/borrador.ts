@@ -37,10 +37,8 @@
  *     lunes): mandan sobre lo calculado y no cambian el tipo de semana
  *     (`horas-a-mano.ts`).
  *
- * Diferencia con `mesocycle-structure.ts`: aquel inserta, borra y permuta
- * mesociclos de un plan de atleta DESPLAZANDO lo que hay detrás (y sus
- * entrenos); aquí el plan es un tramo de semanas y se mueven los LÍMITES
- * entre bloques dentro de él. Ninguno hace lo del otro.
+ * El plan es un tramo de semanas y se mueven los LÍMITES entre bloques dentro
+ * de él: cambiar un bloque no desplaza lo que hay detrás.
  */
 
 import { lunesDe, SEMANAS_MAX } from "@/lib/grupos/estructura-del-plan";

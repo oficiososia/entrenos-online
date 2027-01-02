@@ -480,7 +480,7 @@ describe("savePlanAsTemplate", () => {
       { template_id: TEMPLATE_ID, discipline_id: 2, slot_kind: "larga", day_of_week: 6 },
     ]);
 
-    expect(revalidatePathMock).toHaveBeenCalledWith("/periodization", "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/temporada/nueva", "page");
   });
 
   it("plan sin mesociclos → error honesto del dominio, SIN tocar las tablas de plantillas", async () => {
@@ -611,7 +611,7 @@ describe("applyTemplateToAthlete", () => {
       "fill-empty",
     ]);
 
-    expect(revalidatePathMock).toHaveBeenCalledWith("/periodization", "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/athletes", "page");
     expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATHLETE_ID}`, "page");
   });
 
@@ -804,7 +804,7 @@ describe("deleteTemplate", () => {
 
     const del = fx.ops.find((o) => o.kind === "delete" && o.table === "plan_templates");
     expect(del?.filters).toEqual([{ col: "id", op: "eq", val: TEMPLATE_ID }]);
-    expect(revalidatePathMock).toHaveBeenCalledWith("/periodization", "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/temporada/nueva", "page");
   });
 
   it("0 filas borradas (no existe / no es tuya) → error claro", async () => {

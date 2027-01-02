@@ -280,7 +280,7 @@ describe("editAssignmentStructure — fork (workout de catálogo)", () => {
     await editAssignmentStructure({ assignmentId: ASSIGNMENT_ID, structure: STRUCTURE });
 
     expect(syncBlockLadderMechanic).toHaveBeenCalledWith(expect.anything(), 42);
-    expect(revalidatePath).toHaveBeenCalledWith(`/periodization/${PERIO_ID}`, "page");
+    expect(revalidatePath).toHaveBeenCalledWith("/temporada/atleta/[id]", "page");
     expect(revalidatePath).toHaveBeenCalledWith("/library", "page");
     expect(updateTag).toHaveBeenCalledWith("library:blocks:coach-123");
   });

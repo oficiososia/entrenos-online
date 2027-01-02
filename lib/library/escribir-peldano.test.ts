@@ -20,7 +20,6 @@ import {
   deshacerPeldanoCore,
   escribirPeldanoCore,
   setLadderCore,
-  upsertCellCore,
   upsertCellsBatchCore,
 } from "@/lib/library/catalog-cell-core";
 
@@ -433,9 +432,9 @@ describe("sin duplicados — todas las puertas, la misma firma (firmaExacta)", (
     expect(tablas.workouts!.find((w) => w.variation_index === 5)!.source).toBe("machine_generated");
   });
 
-  it("upsertCellCore (el peldaño 1) se niega si ese entreno ya es otro peldaño del nivel", async () => {
+  it("escribirPeldanoCore en el peldaño 1 se niega si ese entreno ya es otro peldaño del nivel", async () => {
     const { client, tablas } = conTresPeldanos();
-    const r = await upsertCellCore(client, "u", COORD, "12x100Z4", "coach_authored");
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "12x100Z4", "coach_authored");
     expect(r.ok).toBe(false);
     expect(!r.ok && r.duplicado).toEqual({ workout_id: 603, variation_index: 3 });
     expect(tablas.workouts!.find((w) => w.variation_index === 1)!.description).toBe("4x100Z4");

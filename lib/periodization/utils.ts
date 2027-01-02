@@ -76,10 +76,9 @@ export function addDays(date: Date, n: number): Date {
 
 /**
  * Desplaza una fecha ISO `YYYY-MM-DD` n días (n puede ser negativo) y devuelve
- * otra ISO. EL helper de desplazamiento a nivel cadena del dominio: vivía en
- * mesocycle-structure.ts (que lo reexporta por compatibilidad) y sustituye a
- * las 3 copias privadas de `addDays(iso, n)` que había en build-default-macro,
- * assign-strength-sessions y assign-catalog-workouts — cada una parseando por
+ * otra ISO. EL helper de desplazamiento a nivel cadena del dominio: sustituye a
+ * las 3 copias privadas de `addDays(iso, n)` que había (dos de ellas en
+ * assign-strength-sessions y assign-catalog-workouts), cada una parseando por
  * su cuenta con `split("-")` y sin ninguna atada a las demás. Hereda de
  * `parseDate` el convenio estricto: fecha malformada → throw, nunca
  * "NaN-NaN-NaN" propagado al plan.
@@ -115,9 +114,9 @@ export function weeksBetween(start: Date, end: Date): number {
  * seleccionada, y generaba planes sin sentido de entrenamiento: un SEGUNDO PICO
  * inventado sin carrera que lo justificase, ocho semanas seguidas de
  * descarga+transición en plena preparación, y el plan terminando en "pico" el
- * día de la carrera (sin taper). La estructura por defecto la construye ahora
- * `buildAnchoredDefaultMacro` (build-default-macro.ts): anclada al evento,
- * pico único y taper por tier.
+ * día de la carrera (sin taper). Su sustituto, el macro por defecto
+ * (`buildDefaultMacro`), se retiró el 30-dic-2026 sin llamantes: los bloques
+ * los pone el entrenador en el mapa de temporada.
  */
 
 /** Returns the list of week-start (Monday) dates that intersect [start, end]. */

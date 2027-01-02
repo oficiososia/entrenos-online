@@ -28,6 +28,7 @@ import {
   type PeriodizationOption,
 } from "@/lib/periodization/queries"
 import { firstZodMessage } from "@/lib/schemas"
+import { refrescarTemporada } from "@/lib/temporada/refrescar"
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -180,6 +181,9 @@ export async function createAndAssignSession(
       scheduled_date: data.scheduled_date,
       session_id: sessionId,
       status: "planned",
+      // Autoría del entrenador: la semana pasa a ser suya y el motor se la
+      // salta (semanas-del-entrenador.ts). Misma marca que assignSession.
+      is_manual_override: true,
     })
     .select("id, microcycles ( mesocycles ( periodization_id ) )")
     .single()
@@ -200,7 +204,7 @@ export async function createAndAssignSession(
     } | null
   }
   const periodizationId = nested.microcycles?.mesocycles?.periodization_id
-  if (periodizationId) revalidatePath(`/periodization/${periodizationId}`, "page")
+  if (periodizationId) refrescarTemporada()
   revalidatePath("/library", "page")
   revalidatePath("/sessions", "page")
 

@@ -7,7 +7,7 @@
  * algo… por eso no voy a tocar nada; una biblioteca que da miedo tocar es una
  * biblioteca muerta». Esto es lo que se le enseña ANTES de guardar una casilla
  * de la rejilla, y por eso vive en su propia acción de LECTURA: guardar ya
- * tiene la suya (`upsertCatalogCell`) y no debe medir nada por su cuenta.
+ * tiene la suya (`escribir-entreno-actions.ts`) y no debe medir nada por su cuenta.
  *
  * Dos preguntas, dos respuestas:
  *   1. ¿Puede escribir aquí?          → la celda es suya, o es del catálogo base.

@@ -43,8 +43,8 @@
  * enseña como hueco — que el coach lo vea y decida — en vez de silenciarlo por
  * una regla que él no ha fijado.
  *
- * NO lleva `server-only`: es puro, importable desde Server y Client Components
- * (mismo criterio que `validation-queue.ts`). Los `import type` de `queries.ts`
+ * NO lleva `server-only`: es puro, importable desde Server y Client Components.
+ * Los `import type` de `queries.ts`
  * se borran en compilación y no arrastran su runtime.
  */
 

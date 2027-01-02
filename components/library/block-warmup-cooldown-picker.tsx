@@ -33,7 +33,7 @@
  * `saveWarmupsToLibrary`, que lo escribe VERBATIM: esa action no llama a ningún
  * parser, y `session_segments` no tiene columna `structure`, así que no hay nada
  * derivado del texto que un guardado pueda pisar. Es lo contrario del camino de
- * la hoja del catálogo (`upsertCellCore` → `parseCell` → `writeBaseVariation`),
+ * la hoja del catálogo (`escribirPeldanoCore` → `parseCell` → `writeBaseVariation`),
  * que sí re-parsea la notación y reescribe `structure` encima — el camino de las
  * minas conocidas. **Cada parte es su texto más su medida, nunca un árbol.**
  *

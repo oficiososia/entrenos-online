@@ -8,12 +8,12 @@
  * (components/periodization/toast-con-deshacer.ts).
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { deshacerLote, type ResultadoDeshacer } from "@/lib/periodization/lotes-deshacer";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 
@@ -25,6 +25,6 @@ export async function deshacerAccionAutomatica(
   if (!idCheck.success) return { ok: false, error: "No encuentro esa acción para deshacerla." };
   const supabase = await createClient();
   const r = await deshacerLote(supabase, idCheck.data);
-  if (r.ok) revalidatePath(`/periodization/${r.data.periodizationId}`, "page");
+  if (r.ok) refrescarTemporada();
   return r;
 }

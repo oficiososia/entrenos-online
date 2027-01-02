@@ -224,7 +224,7 @@ describe("acceptAllProposalBatches", () => {
 
     // Los lotes con éxito revalidaron la página de detalle del plan.
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(
-      `/periodization/${PERIO}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -252,11 +252,11 @@ describe("acceptAllProposalBatches", () => {
     // Ningún inner call revalidó (todos vacíos) → revalidación defensiva del
     // plan para que la vista no siga enseñando propuestas ya decididas.
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(
-      "/periodization",
+      "/athletes",
       "page",
     );
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(
-      `/periodization/${PERIO}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });
@@ -340,7 +340,7 @@ describe("rejectProposalsBulk", () => {
     // Revalida el detalle del plan (como rejectProposal); /chat ya no existe.
     expect(vi.mocked(revalidatePath)).not.toHaveBeenCalledWith("/chat", "page");
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(
-      `/periodization/${PERIO}`,
+      "/temporada/atleta/[id]",
       "page",
     );
   });

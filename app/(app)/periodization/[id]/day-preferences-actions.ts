@@ -19,7 +19,6 @@
  * siguiente Rellenar/Regenerar de la foto (el motor "propone, no pisa").
  */
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
@@ -34,6 +33,7 @@ import {
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
 import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
+import { refrescarTemporada } from "@/lib/temporada/refrescar";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const disciplineCodeSchema = z.string().min(1).max(40);
@@ -88,8 +88,7 @@ export async function upsertDayPreference(input: {
   }
 
   await reflejarSinRomper(supabase, idCheck.data, "upsertDayPreference");
-  revalidatePath(`/periodization/${idCheck.data}`, "page");
-  revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
 
@@ -128,7 +127,6 @@ export async function deleteDayPreference(input: {
   }
 
   await reflejarSinRomper(supabase, idCheck.data, "deleteDayPreference");
-  revalidatePath(`/periodization/${idCheck.data}`, "page");
-  revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
+  refrescarTemporada();
   return { ok: true };
 }
